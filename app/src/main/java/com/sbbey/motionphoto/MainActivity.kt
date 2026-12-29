@@ -1,22 +1,21 @@
 package com.sbbey.motionphoto
 
+import android.Manifest
 import android.app.Activity
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.provider.MediaStore
 import android.view.View
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -26,19 +25,28 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import com.google.android.material.progressindicator.LinearProgressIndicator
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var logView: TextView
+    private val vm: MainViewModel by viewModels()
+
     private lateinit var scrollView: NestedScrollView
+    private lateinit var rootContainer: View
+    private lateinit var logView: TextView
     private lateinit var progress: LinearProgressIndicator
     private lateinit var formatChip: Chip
     private lateinit var fileInfo: TextView
     private lateinit var fileDetail: TextView
+    private lateinit var previewThumbCard: MaterialCardView
+    private lateinit var previewThumb: ImageView
+    private lateinit var pairHelperRow: View
+    private lateinit var btnPickPairVideo: MaterialButton
+    private lateinit var btnGrantVideoPerm: MaterialButton
+
     private lateinit var btnPick: MaterialButton
+    private lateinit var btnPickFiles: MaterialButton
+    private lateinit var btnPickGoogleApi: MaterialButton
     private lateinit var btnToOppo: MaterialButton
     private lateinit var btnToGoogle: MaterialButton
     private lateinit var btnShare: MaterialButton
@@ -51,59 +59,125 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPickVideo: MaterialButton
     private lateinit var photoInfo: TextView
     private lateinit var videoInfo: TextView
-
-    private var loadedName: String = ""
-    private var loadedBytes: ByteArray? = null
-    /** iPhone Live Photo 配对视频（主图无内嵌视频时，按同名 .MOV 自动配对）。 */
-    private var pairVideoName: String = ""
-    private var pairVideoBytes: ByteArray? = null
-    private var photoName: String = ""
-    private var photoBytes: ByteArray? = null
-    private var videoName: String = ""
-    private var videoBytes: ByteArray? = null
-    private var lastOutput: File? = null
-    private var busy = false
-
-    private val settingsRequest = 1004
-    private val gphotosRequest = 1005
-    private val gphotosAppRequest = 1006
+    private lateinit var mergeThumbCard: MaterialCardView
+    private lateinit var mergeThumb: ImageView
 
     companion object {
-        /** Google Photos 应用包名。 */
         const val GOOGLE_PHOTOS_PACKAGE = "com.google.android.apps.photos"
     }
 
-    /** Android 13+ 原生 Photo Picker（有 GMS 时自动含 Google 相册云端内容）；低版本自动回退系统文件选择器。 */
+    private val settingsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            recreate()
+        } else {
+            updateGoogleApiVisibility()
+        }
+    }
+
+    private val googlePhotosAppLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            res.data?.data?.let { uri ->
+                log("已从 Google 相册选择图片")
+                importConvertSingle(uri)
+            }
+        }
+    }
+
+    private val googlePhotosApiLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val uriStr = res.data?.getStringExtra(GooglePhotosActivity.RESULT_EXTRA_URI) ?: return@registerForActivityResult
+            importConvertSingle(Uri.parse(uriStr))
+        }
+    }
+
     private val pickMotionLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) loadDynamicPhoto(uri) else appendLog("已取消选择")
+        if (uri != null) importConvertSingle(uri) else log("已取消选择")
+    }
+
+    private val pickFilesLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isEmpty()) {
+            log("已取消选择")
+            return@registerForActivityResult
+        }
+        importMultipleUris(uris)
+    }
+
+    private val pickPairVideoLauncher = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) loadPairVideoUri(uri) else log("已取消选择配对视频")
     }
 
     private val pickPhotoLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) loadPhoto(uri) else appendLog("已取消选择照片")
+        if (uri != null) loadMergePhoto(uri) else log("已取消选择照片")
     }
 
     private val pickVideoLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) loadVideo(uri) else appendLog("已取消选择视频")
+        if (uri != null) loadMergeVideo(uri) else log("已取消选择视频")
+    }
+
+    private val requestVideoPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            log("已获得视频读取权限，正在重新查找同名 .MOV…")
+            retryAutoPairMov()
+        } else {
+            log("未授予视频读取权限，可点击「补选配对视频」手动选择 .MOV")
+        }
+    }
+
+    private var pendingLegacySaveFile: File? = null
+    private val requestWritePermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val f = pendingLegacySaveFile ?: return@registerForActivityResult
+        pendingLegacySaveFile = null
+        if (granted) {
+            performGallerySave(f, isAuto = false)
+        } else {
+            toast("未授权公共相册写入权限，将保存到应用相册目录")
+            performGallerySave(f, isAuto = false)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        applyTheme()
+        ThemeHelper.applyTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        logView = findViewById(R.id.logView)
         scrollView = findViewById(R.id.scrollView)
+        rootContainer = findViewById(R.id.rootContainer)
+        ThemeHelper.applyEdgeToEdge(this, rootContainer)
+
+        logView = findViewById(R.id.logView)
         progress = findViewById(R.id.progress)
         formatChip = findViewById(R.id.formatChip)
         fileInfo = findViewById(R.id.fileInfo)
         fileDetail = findViewById(R.id.fileDetail)
+        previewThumbCard = findViewById(R.id.previewThumbCard)
+        previewThumb = findViewById(R.id.previewThumb)
+        pairHelperRow = findViewById(R.id.pairHelperRow)
+        btnPickPairVideo = findViewById(R.id.btnPickPairVideo)
+        btnGrantVideoPerm = findViewById(R.id.btnGrantVideoPerm)
+
         btnPick = findViewById(R.id.btnPick)
+        btnPickFiles = findViewById(R.id.btnPickFiles)
+        btnPickGoogleApi = findViewById(R.id.btnPickGoogleApi)
         btnToOppo = findViewById(R.id.btnToOppo)
         btnToGoogle = findViewById(R.id.btnToGoogle)
         btnShare = findViewById(R.id.btnShare)
@@ -116,53 +190,76 @@ class MainActivity : AppCompatActivity() {
         btnPickVideo = findViewById(R.id.btnPickVideo)
         photoInfo = findViewById(R.id.photoInfo)
         videoInfo = findViewById(R.id.videoInfo)
+        mergeThumbCard = findViewById(R.id.mergeThumbCard)
+        mergeThumb = findViewById(R.id.mergeThumb)
 
         findViewById<MaterialButton>(R.id.btnSettings).setOnClickListener {
-            startActivityForResult(Intent(this, SettingsActivity::class.java), settingsRequest)
+            settingsLauncher.launch(Intent(this, SettingsActivity::class.java))
         }
 
-        applyLiquidGlass()
+        ThemeHelper.applyLiquidGlass(
+            this,
+            listOf(
+                findViewById(R.id.cardInput),
+                findViewById(R.id.cardConvert),
+                findViewById(R.id.cardResult)
+            ),
+            liquidGlassEnabled()
+        )
 
+        toggleMode.check(if (vm.mode == MainViewModel.Mode.MERGE) R.id.btnModeMerge else R.id.btnModeConvert)
         toggleMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
-            val mergeMode = checkedId == R.id.btnModeMerge
-            convertSection.visibility = if (mergeMode) View.GONE else View.VISIBLE
-            mergeSection.visibility = if (mergeMode) View.VISIBLE else View.GONE
-            btnToOppo.visibility = if (mergeMode) View.GONE else View.VISIBLE
-            btnToGoogle.visibility = if (mergeMode) View.GONE else View.VISIBLE
-            btnMerge.visibility = if (mergeMode) View.VISIBLE else View.GONE
-            refreshButtons()
+            vm.mode = if (checkedId == R.id.btnModeMerge) MainViewModel.Mode.MERGE else MainViewModel.Mode.CONVERT
+            renderState()
         }
 
-        setBusy(false)
-
         btnPick.setOnClickListener {
-            if (busy) return@setOnClickListener
-            launchImport()
+            if (!vm.busy) launchSmartImport()
+        }
+        btnPickFiles.setOnClickListener {
+            if (!vm.busy) {
+                pickFilesLauncher.launch(arrayOf("image/*", "video/*"))
+            }
+        }
+        btnPickGoogleApi.setOnClickListener {
+            if (!vm.busy) {
+                googlePhotosApiLauncher.launch(Intent(this, GooglePhotosActivity::class.java))
+            }
+        }
+        btnPickPairVideo.setOnClickListener {
+            if (!vm.busy) {
+                pickPairVideoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+            }
+        }
+        btnGrantVideoPerm.setOnClickListener {
+            if (!vm.busy) {
+                val perm = if (Build.VERSION.SDK_INT >= 33) {
+                    Manifest.permission.READ_MEDIA_VIDEO
+                } else {
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+                }
+                requestVideoPermLauncher.launch(perm)
+            }
         }
 
         btnPickPhoto.setOnClickListener {
-            if (busy) return@setOnClickListener
-            pickPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            if (!vm.busy) pickPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
-
         btnPickVideo.setOnClickListener {
-            if (busy) return@setOnClickListener
-            pickVideoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+            if (!vm.busy) pickVideoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
         }
 
-        btnToOppo.setOnClickListener {
-            if (!busy) convert(toOppo = true)
-        }
-        btnToGoogle.setOnClickListener {
-            if (!busy) convert(toOppo = false)
-        }
-        btnMerge.setOnClickListener {
-            if (!busy) merge()
-        }
+        btnToOppo.setOnClickListener { if (!vm.busy) convert(toOppo = true) }
+        btnToGoogle.setOnClickListener { if (!vm.busy) convert(toOppo = false) }
+        btnMerge.setOnClickListener { if (!vm.busy) merge() }
 
         btnShare.setOnClickListener {
-            val f = lastOutput ?: return@setOnClickListener
+            val f = vm.lastOutputFile ?: return@setOnClickListener
+            if (!f.exists()) {
+                toast("临时输出文件已清理，请重新转换")
+                return@setOnClickListener
+            }
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/jpeg"
@@ -173,39 +270,80 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnSave.setOnClickListener {
-            val f = lastOutput ?: return@setOnClickListener
-            runOnBackground {
-                try {
-                    val savedUri = saveToGallery(f)
-                    runOnUiThread {
-                        appendLog("已保存到相册：$savedUri")
-                        toast("已保存到相册")
-                    }
-                } catch (e: Exception) {
-                    runOnUiThread { appendLog("保存失败：${e.message}") }
-                }
+            val f = vm.lastOutputFile ?: return@setOnClickListener
+            if (!f.exists()) {
+                toast("临时输出文件已清理，请重新转换")
+                return@setOnClickListener
             }
+            if (vm.savedGalleryUri != null) {
+                toast("当前结果已保存到相册")
+                return@setOnClickListener
+            }
+            saveOutputWithPermissionCheck(f)
         }
 
-        appendLog("欢迎使用实况转换器\n一个导入，支持 iPhone / Google / 三星 / 小米 / 华为等所有动态图片 → OPPO Live2\n另可照片+视频合成实况图")
+        if (vm.logLines.isEmpty()) {
+            log("欢迎使用实况转换器\n支持 iPhone / Google / 三星 / 小米等动态图 → OPPO Live2（完整保留 EXIF 方向与 P3 色彩）\n也可通过系统相册「分享」直接发送到本应用")
+            vm.executor.execute { WorkspaceStorage.pruneStaleFiles(applicationContext) }
+        }
+
+        renderState()
+
+        if (savedInstanceState == null) {
+            handleIncomingIntent(intent)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
     }
 
     override fun onResume() {
         super.onResume()
+        updateGoogleApiVisibility()
         refreshButtons()
     }
 
-    private fun applyTheme() {
-        val prefs = getSharedPreferences(SettingsActivity.PREFS, Context.MODE_PRIVATE)
-        val theme = prefs.getString(SettingsActivity.KEY_THEME, "system") ?: "system"
-        val themeId = when (theme) {
-            "blue" -> R.style.AppTheme
-            "purple" -> R.style.AppThemePurple
-            "green" -> R.style.AppThemeGreen
-            "pink" -> R.style.AppThemePink
-            else -> R.style.AppThemeDynamic
+    private fun handleIncomingIntent(intent: Intent?) {
+        intent ?: return
+        when (intent.action) {
+            Intent.ACTION_SEND -> {
+                @Suppress("DEPRECATION")
+                val uri = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                if (uri != null) {
+                    vm.mode = MainViewModel.Mode.CONVERT
+                    toggleMode.check(R.id.btnModeConvert)
+                    log("已通过分享接收图片")
+                    importConvertSingle(uri)
+                }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                @Suppress("DEPRECATION")
+                val uris = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                }
+                if (!uris.isNullOrEmpty()) {
+                    vm.mode = MainViewModel.Mode.CONVERT
+                    toggleMode.check(R.id.btnModeConvert)
+                    log("已通过分享接收 ${uris.size} 个文件")
+                    importMultipleUris(uris)
+                }
+            }
         }
-        setTheme(themeId)
+    }
+
+    private fun updateGoogleApiVisibility() {
+        val clientId = getSharedPreferences(GooglePhotosActivity.PREFS, Context.MODE_PRIVATE)
+            .getString(GooglePhotosActivity.KEY_CLIENT_ID, "") ?: ""
+        btnPickGoogleApi.visibility = if (clientId.isNotBlank()) View.VISIBLE else View.GONE
     }
 
     private fun liquidGlassEnabled(): Boolean =
@@ -220,427 +358,649 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences(SettingsActivity.PREFS, Context.MODE_PRIVATE)
             .getBoolean(SettingsActivity.KEY_HEVC_HINT, true)
 
-    private fun applyLiquidGlass() {
-        if (!liquidGlassEnabled()) return
-        val cards = listOf(
-            findViewById<MaterialCardView>(R.id.cardInput),
-            findViewById<MaterialCardView>(R.id.cardConvert),
-            findViewById<MaterialCardView>(R.id.cardResult)
-        )
-        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-        val surface = ContextCompat.getColor(
-            this, if (dark) R.color.liquid_glass_surface_dark else R.color.liquid_glass_surface
-        )
-        val stroke = ContextCompat.getColor(
-            this, if (dark) R.color.liquid_glass_stroke_dark else R.color.liquid_glass_stroke
-        )
-        for (card in cards) {
-            card.setCardBackgroundColor(surface)
-            card.strokeColor = stroke
-            card.strokeWidth = resources.getDimensionPixelSize(R.dimen.liquid_glass_stroke)
-        }
-    }
+    private fun importSourcePref(): String =
+        getSharedPreferences(SettingsActivity.PREFS, Context.MODE_PRIVATE)
+            .getString(SettingsActivity.KEY_IMPORT_SOURCE, "auto") ?: "auto"
 
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == settingsRequest) {
-            if (resultCode == Activity.RESULT_OK) recreate()
-            return
+    private fun launchSmartImport() {
+        when (importSourcePref()) {
+            "files" -> {
+                pickFilesLauncher.launch(arrayOf("image/*", "video/*"))
+                return
+            }
+            "picker" -> {
+                log("正在打开系统相册…")
+                pickMotionLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                return
+            }
         }
-        if (requestCode == gphotosRequest) {
-            if (resultCode != Activity.RESULT_OK) return
-            val uriStr = data?.getStringExtra(GooglePhotosActivity.RESULT_EXTRA_URI) ?: return
-            loadDynamicPhoto(Uri.parse(uriStr))
-            return
-        }
-        if (requestCode == gphotosAppRequest) {
-            if (resultCode != Activity.RESULT_OK) return
-            val uri = data?.data ?: return
-            appendLog("已从 Google 相册选择图片")
-            loadDynamicPhoto(uri)
-        }
-    }
-
-    /**
-     * 统一导入：优先直接打开 Google Photos 应用选图（能看到云端备份的照片），
-     * 未安装时自动回退系统照片选择器（Android 13+ Photo Picker 亦含云端相册）。
-     */
-    private fun launchImport() {
         val intent = Intent(Intent.ACTION_PICK).apply {
             type = "image/*"
             setPackage(GOOGLE_PHOTOS_PACKAGE)
         }
         if (intent.resolveActivity(packageManager) != null) {
-            appendLog("正在打开 Google 相册…（可以选云端照片）")
+            log("正在打开 Google 相册…")
             try {
-                startActivityForResult(intent, gphotosAppRequest)
+                googlePhotosAppLauncher.launch(intent)
                 return
-            } catch (e: Exception) {
-                // 启动失败继续回退
+            } catch (_: Exception) {
+                // 回退系统照片选择器
             }
         }
-        appendLog("正在打开系统相册…")
+        log("正在打开系统相册…")
         pickMotionLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
-    /** Photo Picker / Google 相册返回的素材（图片/动态图）。 */
-    private fun loadDynamicPhoto(uri: Uri) {
+    /** 导入单个动态图/照片（全程流式落盘 + 后台解析，不阻塞主线程，不炸内存）。 */
+    private fun importConvertSingle(uri: Uri) {
         setBusy(true)
-        pairVideoBytes = null
-        pairVideoName = ""
-        appendLog("正在读取文件…")
+        vm.pairVideoFile = null
+        vm.pairVideoName = ""
+        vm.pairVideoSize = 0L
+        vm.pairVideoCodec = null
+        vm.pairVideoDurationMs = 0L
+        log("正在读取并分析文件…")
+
         runOnBackground {
-            try {
-                val bytes = readUri(uri)
-                val name = queryDisplayName(uri) ?: "motion_photo.jpg"
-                runOnUiThread {
-                    loadedName = name
-                    loadedBytes = bytes
-                    setBusy(false)
-                    analyze(bytes, name)
+            val wsDir = WorkspaceStorage.workspaceDir(applicationContext)
+            val dest = File(wsDir, "convert_source.bin")
+            val size = WorkspaceStorage.copyUriToFile(applicationContext, uri, dest)
+            val name = WorkspaceStorage.queryDisplayName(applicationContext, uri) ?: "motion_photo.jpg"
+            val parsed = MotionPhotoParser.parseFile(dest)
+            val preview = CoverTranscoder.decodePreviewBitmap(dest, maxDim = 640)
+
+            var foundPairFile: File? = null
+            var foundPairName = ""
+            var foundPairSize = 0L
+            var foundPairCodec: String? = null
+            var foundPairDur = 0L
+
+            // 若无内嵌视频且具备读取权限，自动在后台按同名查找 iPhone .MOV 配对视频
+            if (parsed.videoStart <= 0L && WorkspaceStorage.hasMediaVideoPermission(applicationContext)) {
+                val base = name.substringBeforeLast('.', name)
+                val movUri = WorkspaceStorage.findPairingMovUri(applicationContext, base)
+                if (movUri != null) {
+                    val movDest = File(wsDir, "pair_video.mov")
+                    foundPairSize = WorkspaceStorage.copyUriToFile(applicationContext, movUri, movDest)
+                    foundPairName = WorkspaceStorage.queryDisplayName(applicationContext, movUri) ?: "$base.MOV"
+                    val info = VideoRemuxer.probeVideoInfo(movDest)
+                    foundPairCodec = info.first
+                    foundPairDur = info.second
+                    foundPairFile = movDest
                 }
-            } catch (e: Exception) {
-                runOnUiThread { setBusy(false); appendLog("读取失败：${e.message}") }
             }
-        }
-    }
 
-    /** 合成模式：选择封面照片。 */
-    private fun loadPhoto(uri: Uri) {
-        setBusy(true)
-        runOnBackground {
-            try {
-                val bytes = readUri(uri)
-                val name = queryDisplayName(uri) ?: "photo.jpg"
-                runOnUiThread {
-                    photoName = name
-                    photoBytes = bytes
-                    setBusy(false)
-                    photoInfo.text = "$name · ${formatSize(bytes.size.toLong())}"
-                    appendLog("照片封面：$name（${formatSize(bytes.size.toLong())}）")
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                vm.coverPreview?.let { if (it !== preview && !it.isRecycled) it.recycle() }
+                vm.loadedFile = dest
+                vm.loadedName = name
+                vm.loadedSize = size
+                vm.parseResult = parsed
+                vm.coverPreview = preview
+
+                if (foundPairFile != null) {
+                    vm.pairVideoFile = foundPairFile
+                    vm.pairVideoName = foundPairName
+                    vm.pairVideoSize = foundPairSize
+                    vm.pairVideoCodec = foundPairCodec
+                    vm.pairVideoDurationMs = foundPairDur
                 }
-            } catch (e: Exception) {
-                runOnUiThread { setBusy(false); appendLog("读取失败：${e.message}") }
-            }
-        }
-    }
 
-    /** 合成模式：选择视频。 */
-    private fun loadVideo(uri: Uri) {
-        setBusy(true)
-        runOnBackground {
-            try {
-                val bytes = readUri(uri)
-                val name = queryDisplayName(uri) ?: "video.mp4"
-                runOnUiThread {
-                    videoName = name
-                    videoBytes = bytes
-                    setBusy(false)
-                    videoInfo.text = "$name · ${formatSize(bytes.size.toLong())}"
-                    appendLog("视频：$name（${formatSize(bytes.size.toLong())}）")
-                    appendLog("提示：建议 3 秒内 H.264 视频，动画效果最佳")
+                setBusy(false)
+                log("已加载：$name（${WorkspaceStorage.formatSize(size)}）")
+                parsed.exifOrientation?.takeIf { it != 1 }?.let { ori ->
+                    log("检测到 EXIF 方向标记：$ori（转换时将自动保持正确方向）")
                 }
-            } catch (e: Exception) {
-                runOnUiThread { setBusy(false); appendLog("读取失败：${e.message}") }
-            }
-        }
-    }
-
-    private fun readUri(uri: Uri): ByteArray {
-        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw IllegalStateException("无法读取文件")
-        if (bytes.size > 128 * 1024 * 1024) throw IllegalStateException("文件超过 128MB，不支持")
-        return bytes
-    }
-
-    private fun analyze(bytes: ByteArray, name: String) {
-        fileInfo.text = name
-        fileDetail.text = formatSize(bytes.size.toLong())
-        appendLog("已加载：$name（${formatSize(bytes.size.toLong())}）")
-        val result = try {
-            MotionPhotoParser(bytes).parse()
-        } catch (e: Exception) {
-            fileDetail.text = "解析失败"
-            appendLog("解析失败：${e.message}")
-            return
-        }
-
-        when (result.format) {
-            MotionPhotoParser.Format.GOOGLE -> {
-                formatChip.text = "Google 动态图"
-                formatChip.setChipBackgroundColorResource(R.color.md_light_primaryContainer)
-                formatChip.setTextColor(ContextCompat.getColor(this, R.color.md_light_onPrimaryContainer))
-            }
-            MotionPhotoParser.Format.SAMSUNG -> {
-                formatChip.text = "三星动态图"
-                formatChip.setChipBackgroundColorResource(R.color.md_light_primaryContainer)
-                formatChip.setTextColor(ContextCompat.getColor(this, R.color.md_light_onPrimaryContainer))
-            }
-            MotionPhotoParser.Format.OPPO -> {
-                formatChip.text = "OPPO Live2"
-                formatChip.setChipBackgroundColorResource(R.color.md_light_tertiaryContainer)
-                formatChip.setTextColor(ContextCompat.getColor(this, R.color.md_light_onTertiaryContainer))
-            }
-            MotionPhotoParser.Format.GENERIC_MOTION -> {
-                formatChip.text = "动态图片"
-                formatChip.setChipBackgroundColorResource(R.color.md_light_secondaryContainer)
-                formatChip.setTextColor(ContextCompat.getColor(this, R.color.md_light_onSecondaryContainer))
-            }
-            else -> {
-                formatChip.text = "无动态视频"
-                formatChip.setChipBackgroundColorResource(R.color.md_light_errorContainer)
-                formatChip.setTextColor(ContextCompat.getColor(this, R.color.md_light_onErrorContainer))
-            }
-        }
-
-        val video = result.videoBytes
-        if (video == null || video.isEmpty()) {
-            // 单文件内没有动态视频：尝试按同名配对 iPhone Live Photo 的 .MOV
-            pairVideoBytes = null
-            pairVideoName = ""
-            val base = name.substringBeforeLast('.', name)
-            findPairingVideoUri(base)?.let { movUri ->
-                fileDetail.text = "${formatSize(bytes.size.toLong())} · 检测到 iPhone Live Photo 配对视频"
-                appendLog("检测到 iPhone Live Photo：正在读取配对视频…")
-                runOnBackground {
-                    try {
-                        val movBytes = readUri(movUri)
-                        runOnUiThread {
-                            pairVideoName = queryDisplayName(movUri) ?: "${base}.MOV"
-                            pairVideoBytes = movBytes
-                            formatChip.text = "iPhone Live Photo"
-                            formatChip.setChipBackgroundColorResource(R.color.md_light_primaryContainer)
-                            formatChip.setTextColor(ContextCompat.getColor(this, R.color.md_light_onPrimaryContainer))
-                            fileDetail.text = "iPhone Live Photo · 封面 ${formatSize(bytes.size.toLong())} · 视频 ${formatSize(movBytes.size.toLong())}"
-                            appendLog("配对视频：${pairVideoName}（${formatSize(movBytes.size.toLong())}）")
-                            appendLog("现在可以直接转换 → OPPO Live2")
-                            setBusy(false)
-                        }
-                    } catch (e: Exception) {
-                        runOnUiThread {
-                            setBusy(false)
-                            appendLog("读取配对视频失败：${e.message}")
-                            fileDetail.text = "${formatSize(bytes.size.toLong())} · 未找到内嵌视频"
-                        }
+                if (parsed.videoStart > 0L) {
+                    val hint = parsed.videoCodecHint?.let { " · $it" } ?: ""
+                    log("内嵌视频：${WorkspaceStorage.formatSize(parsed.videoLength)}$hint")
+                    if (parsed.videoCodecHint == "HEVC" && hevcHintEnabled()) {
+                        log("提示：HEVC 视频在部分旧机型相册可能无法播放动画（ColorOS 14+ 正常）")
                     }
+                } else if (foundPairFile != null) {
+                    log("已自动配对 iPhone 视频：$foundPairName（${WorkspaceStorage.formatSize(foundPairSize)}）")
+                } else {
+                    val permHint = if (!WorkspaceStorage.hasMediaVideoPermission(this)) {
+                        "未检测到内嵌视频；若是 iPhone 实况图，可点击「补选配对视频」或「自动匹配」"
+                    } else {
+                        "未检测到内嵌视频或同名 .MOV，可点击「补选配对视频」手动配对"
+                    }
+                    log(permHint)
                 }
-                return
+                renderState()
             }
-            fileDetail.text = "${formatSize(bytes.size.toLong())} · 未找到内嵌视频"
-            appendLog("这张图片里没有找到内嵌动态视频，无法转换。")
-            return
-        }
-
-        val extra = buildString {
-            append(formatSize(bytes.size.toLong()))
-            append(" · 视频 ")
-            append(formatSize(video.size.toLong()))
-            result.videoCodecHint?.let { append(" · $it") }
-        }
-        fileDetail.text = extra
-        appendLog("内嵌视频：${formatSize(video.size.toLong())}")
-        result.videoCodecHint?.let { appendLog("视频编码：$it") }
-        if (result.videoCodecHint == "HEVC" && hevcHintEnabled()) {
-            appendLog("提示：HEVC 视频在部分旧机型相册可能无法播放动画（ColorOS 14+ 正常）")
         }
     }
 
-    /** 按文件名（忽略扩展名）在系统相册视频里查找同名 .MOV，用于配对 iPhone Live Photo。 */
-    private fun findPairingVideoUri(baseName: String): Uri? {
-        if (baseName.isBlank()) return null
-        val projection = arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME)
-        contentResolver.query(
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI, projection, null, null, null
-        )?.use { c ->
-            while (c.moveToNext()) {
-                val display = c.getString(1) ?: continue
-                val id = c.getString(0) ?: continue
-                val lower = display.lowercase()
-                if (lower == "${baseName.lowercase()}.mov") {
-                    return Uri.withAppendedPath(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+    /** 支持同时选入 2 个文件（如 iPhone HEIC + MOV）直接配对。 */
+    private fun importMultipleUris(uris: List<Uri>) {
+        if (uris.size == 1) {
+            importConvertSingle(uris[0])
+            return
+        }
+        setBusy(true)
+        log("正在识别多选文件（共 ${uris.size} 项）…")
+        runOnBackground {
+            val wsDir = WorkspaceStorage.workspaceDir(applicationContext)
+            var imageUri: Uri? = null
+            var videoUri: Uri? = null
+            for (u in uris) {
+                val mime = contentResolver.getType(u)?.lowercase() ?: ""
+                val name = (WorkspaceStorage.queryDisplayName(applicationContext, u) ?: "").lowercase()
+                when {
+                    imageUri == null && (mime.startsWith("image/") ||
+                            name.endsWith(".jpg") || name.endsWith(".jpeg") ||
+                            name.endsWith(".heic") || name.endsWith(".heif") ||
+                            name.endsWith(".png") || name.endsWith(".webp")) -> imageUri = u
+                    videoUri == null && (mime.startsWith("video/") ||
+                            name.endsWith(".mov") || name.endsWith(".mp4") || name.endsWith(".m4v")) -> videoUri = u
                 }
             }
+            if (imageUri == null) {
+                throw IllegalStateException("所选文件中没有识别到封面图片")
+            }
+
+            val imgDest = File(wsDir, "convert_source.bin")
+            val imgSize = WorkspaceStorage.copyUriToFile(applicationContext, imageUri, imgDest)
+            val imgName = WorkspaceStorage.queryDisplayName(applicationContext, imageUri) ?: "photo.heic"
+            val parsed = MotionPhotoParser.parseFile(imgDest)
+            val preview = CoverTranscoder.decodePreviewBitmap(imgDest, maxDim = 640)
+
+            var pairDest: File? = null
+            var pairName = ""
+            var pairSize = 0L
+            var pairCodec: String? = null
+            var pairDur = 0L
+            if (videoUri != null) {
+                pairDest = File(wsDir, "pair_video.bin")
+                pairSize = WorkspaceStorage.copyUriToFile(applicationContext, videoUri, pairDest)
+                pairName = WorkspaceStorage.queryDisplayName(applicationContext, videoUri) ?: "clip.mov"
+                val info = VideoRemuxer.probeVideoInfo(pairDest)
+                pairCodec = info.first
+                pairDur = info.second
+            }
+
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                vm.coverPreview?.let { if (it !== preview && !it.isRecycled) it.recycle() }
+                vm.loadedFile = imgDest
+                vm.loadedName = imgName
+                vm.loadedSize = imgSize
+                vm.parseResult = parsed
+                vm.coverPreview = preview
+                vm.pairVideoFile = pairDest
+                vm.pairVideoName = pairName
+                vm.pairVideoSize = pairSize
+                vm.pairVideoCodec = pairCodec
+                vm.pairVideoDurationMs = pairDur
+                setBusy(false)
+                log("已导入封面：$imgName（${WorkspaceStorage.formatSize(imgSize)}）")
+                if (pairDest != null) {
+                    log("已配对视频：$pairName（${WorkspaceStorage.formatSize(pairSize)}）")
+                }
+                renderState()
+            }
         }
-        return null
+    }
+
+    private fun loadPairVideoUri(uri: Uri) {
+        setBusy(true)
+        log("正在读取配对视频…")
+        runOnBackground {
+            val wsDir = WorkspaceStorage.workspaceDir(applicationContext)
+            val dest = File(wsDir, "pair_video.bin")
+            val size = WorkspaceStorage.copyUriToFile(applicationContext, uri, dest)
+            val name = WorkspaceStorage.queryDisplayName(applicationContext, uri) ?: "pair_video.mov"
+            val info = VideoRemuxer.probeVideoInfo(dest)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                vm.pairVideoFile = dest
+                vm.pairVideoName = name
+                vm.pairVideoSize = size
+                vm.pairVideoCodec = info.first
+                vm.pairVideoDurationMs = info.second
+                setBusy(false)
+                log("已配对视频：$name（${WorkspaceStorage.formatSize(size)}）")
+                if (info.first == "HEVC" && hevcHintEnabled()) {
+                    log("提示：HEVC 视频在部分旧机型相册可能无法播放动画（ColorOS 14+ 正常）")
+                }
+                renderState()
+            }
+        }
+    }
+
+    private fun retryAutoPairMov() {
+        val loadedName = vm.loadedName
+        if (loadedName.isBlank()) return
+        setBusy(true)
+        runOnBackground {
+            val base = loadedName.substringBeforeLast('.', loadedName)
+            val movUri = WorkspaceStorage.findPairingMovUri(applicationContext, base)
+            if (movUri == null) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    setBusy(false)
+                    log("未在相册找到同名 ${base}.MOV，请点击「补选配对视频」手动选择")
+                    renderState()
+                }
+                return@runOnBackground
+            }
+            val wsDir = WorkspaceStorage.workspaceDir(applicationContext)
+            val dest = File(wsDir, "pair_video.mov")
+            val size = WorkspaceStorage.copyUriToFile(applicationContext, movUri, dest)
+            val name = WorkspaceStorage.queryDisplayName(applicationContext, movUri) ?: "$base.MOV"
+            val info = VideoRemuxer.probeVideoInfo(dest)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                vm.pairVideoFile = dest
+                vm.pairVideoName = name
+                vm.pairVideoSize = size
+                vm.pairVideoCodec = info.first
+                vm.pairVideoDurationMs = info.second
+                setBusy(false)
+                log("自动匹配到配对视频：$name（${WorkspaceStorage.formatSize(size)}）")
+                renderState()
+            }
+        }
+    }
+
+    private fun loadMergePhoto(uri: Uri) {
+        setBusy(true)
+        runOnBackground {
+            val wsDir = WorkspaceStorage.workspaceDir(applicationContext)
+            val dest = File(wsDir, "merge_photo.bin")
+            val size = WorkspaceStorage.copyUriToFile(applicationContext, uri, dest)
+            val name = WorkspaceStorage.queryDisplayName(applicationContext, uri) ?: "photo.jpg"
+            val preview = CoverTranscoder.decodePreviewBitmap(dest, maxDim = 480)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                vm.mergePhotoPreview?.let { if (it !== preview && !it.isRecycled) it.recycle() }
+                vm.mergePhotoFile = dest
+                vm.mergePhotoName = name
+                vm.mergePhotoSize = size
+                vm.mergePhotoPreview = preview
+                setBusy(false)
+                log("照片封面：$name（${WorkspaceStorage.formatSize(size)}）")
+                renderState()
+            }
+        }
+    }
+
+    private fun loadMergeVideo(uri: Uri) {
+        setBusy(true)
+        runOnBackground {
+            val wsDir = WorkspaceStorage.workspaceDir(applicationContext)
+            val dest = File(wsDir, "merge_video.bin")
+            val size = WorkspaceStorage.copyUriToFile(applicationContext, uri, dest)
+            val name = WorkspaceStorage.queryDisplayName(applicationContext, uri) ?: "video.mp4"
+            val info = VideoRemuxer.probeVideoInfo(dest)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                vm.mergeVideoFile = dest
+                vm.mergeVideoName = name
+                vm.mergeVideoSize = size
+                vm.mergeVideoCodec = info.first
+                vm.mergeVideoDurationMs = info.second
+                setBusy(false)
+                log("视频：$name（${WorkspaceStorage.formatSize(size)}）")
+                if (info.second > 5000L) {
+                    log("提示：视频时长 ${(info.second / 1000.0).let { "%.1f".format(it) }} 秒，建议 3 秒内 H.264 动画效果最佳")
+                }
+                if (info.first == "HEVC" && hevcHintEnabled()) {
+                    log("提示：HEVC 视频在部分旧机型相册可能无法播放动画（ColorOS 14+ 正常）")
+                }
+                renderState()
+            }
+        }
     }
 
     private fun convert(toOppo: Boolean) {
-        val bytes = loadedBytes ?: return
+        val srcFile = vm.loadedFile ?: return
+        val parsed = vm.parseResult ?: return
         setBusy(true)
-        appendLog(if (toOppo) "正在转为 OPPO Live2…" else "正在转为 Google 动态图…")
+        log(if (toOppo) "正在转为 OPPO Live2…" else "正在转为 Google 动态图…")
 
         runOnBackground {
-            try {
-                val parsed = MotionPhotoParser(bytes).parse()
-                val video = parsed.videoBytes
-                    ?: pairVideoBytes
-                    ?: throw IllegalStateException("没有动态视频")
+            val wsDir = WorkspaceStorage.workspaceDir(applicationContext)
+            val coverResult = CoverTranscoder.ensureJpegCover(srcFile, parsed.coverLength, wsDir)
 
-                val cover = ensureJpegCover(parsed.coverJpeg)
+            val videoFile: File
+            val videoOffset: Long
+            val videoLength: Long
+            var remuxed = false
+            val pairFile = vm.pairVideoFile
 
-                val outBytes = if (toOppo) {
-                    MotionPhotoConverter.toOppoLive2(cover, video)
-                } else {
-                    MotionPhotoConverter.toGoogleMotionPhoto(cover, video)
+            if (parsed.videoStart > 0L && parsed.videoLength > 0L) {
+                videoFile = srcFile
+                videoOffset = parsed.videoStart
+                videoLength = parsed.videoLength
+            } else if (pairFile != null && pairFile.exists()) {
+                val prep = VideoRemuxer.prepareStandaloneVideo(pairFile, wsDir)
+                videoFile = prep.file
+                videoOffset = prep.offset
+                videoLength = prep.length
+                remuxed = prep.wasRemuxed
+            } else {
+                throw IllegalStateException("没有可用的动态视频")
+            }
+
+            WorkspaceStorage.cleanOutputDir(applicationContext)
+            val base = vm.loadedName.substringBeforeLast('.').ifBlank { "motion_photo" }
+            val suffix = if (toOppo) ".live" else ".google"
+            val outFile = File(WorkspaceStorage.outputDir(applicationContext), "${base}_converted$suffix.jpg")
+
+            if (toOppo) {
+                MotionPhotoConverter.writeOppoLive2(
+                    coverJpeg = coverResult.jpegBytes,
+                    videoFile = videoFile,
+                    videoOffset = videoOffset,
+                    videoLength = videoLength,
+                    outFile = outFile,
+                    tsUs = parsed.presentationTimestampUs
+                )
+            } else {
+                MotionPhotoConverter.writeGoogleMotionPhoto(
+                    coverJpeg = coverResult.jpegBytes,
+                    videoFile = videoFile,
+                    videoOffset = videoOffset,
+                    videoLength = videoLength,
+                    outFile = outFile,
+                    tsUs = parsed.presentationTimestampUs
+                )
+            }
+
+            if (remuxed && videoFile !== pairFile) {
+                videoFile.delete()
+            }
+
+            val outSize = outFile.length()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                vm.lastOutputFile = outFile
+                vm.lastOutputSize = outSize
+                vm.lastOutputIsOppo = toOppo
+                vm.savedGalleryUri = null
+                setBusy(false)
+
+                if (coverResult.wasTranscoded) {
+                    log("封面已自动摆正并转为 sRGB JPEG（${coverResult.width}×${coverResult.height}，原方向 ${coverResult.originalOrientation}）")
+                } else if (coverResult.originalOrientation != 1) {
+                    log("已无损保留 JPEG 原始 EXIF 方向（${coverResult.originalOrientation}）与色彩配置")
                 }
-
-                val base = loadedName.substringBeforeLast('.').ifBlank { "motion_photo" }
-                val suffix = if (toOppo) ".live" else ".google"
-                val outFile = writeOutput(outBytes, "${base}_converted$suffix.jpg")
-
-                runOnUiThread {
-                    setBusy(false)
-                    lastOutput = outFile
-                    appendLog(
-                        if (toOppo) "转换完成 → OPPO Live2 实况图"
-                        else "转换完成 → Google 动态图片"
-                    )
-                    appendLog("文件：${outFile.absolutePath}")
-                    appendLog("大小：${formatSize(outBytes.size.toLong())}")
-                    maybeAutoSave(outFile, outBytes)
+                if (remuxed) {
+                    log("已将 iPhone .MOV 无损重封装为标准 MP4（保留旋转与音轨）")
                 }
-            } catch (e: Exception) {
-                runOnUiThread { setBusy(false); appendLog("转换失败：${e.message}") }
+                log(if (toOppo) "转换完成 → OPPO Live2 实况图（${WorkspaceStorage.formatSize(outSize)}）"
+                else "转换完成 → Google 动态图片（${WorkspaceStorage.formatSize(outSize)}）")
+
+                renderState()
+                if (autoSaveEnabled()) {
+                    saveOutputWithPermissionCheck(outFile, isAuto = true)
+                }
             }
         }
     }
 
-    /** 模式 2：照片 + 视频 → OPPO Live2（对应原仓库「原库内容」功能）。 */
     private fun merge() {
-        val photo = photoBytes ?: run {
+        val photoFile = vm.mergePhotoFile ?: run {
             toast("请先选择照片封面")
             return
         }
-        val video = videoBytes ?: run {
+        val rawVideoFile = vm.mergeVideoFile ?: run {
             toast("请先选择视频")
             return
         }
         setBusy(true)
-        appendLog("正在合成 OPPO Live2…")
+        log("正在合成 OPPO Live2…")
 
         runOnBackground {
-            try {
-                val cover = ensureJpegCover(photo)
-                val outBytes = MotionPhotoConverter.toOppoLive2(cover, video)
-                val base = photoName.substringBeforeLast('.').ifBlank { "merged" }
-                val outFile = writeOutput(outBytes, "${base}_merged.live.jpg")
+            val wsDir = WorkspaceStorage.workspaceDir(applicationContext)
+            val coverResult = CoverTranscoder.ensureJpegCover(photoFile, photoFile.length(), wsDir)
+            val prepVideo = VideoRemuxer.prepareStandaloneVideo(rawVideoFile, wsDir)
 
-                runOnUiThread {
-                    setBusy(false)
-                    lastOutput = outFile
-                    appendLog("合成完成 → OPPO Live2 实况图（照片+视频）")
-                    appendLog("文件：${outFile.absolutePath}")
-                    appendLog("大小：${formatSize(outBytes.size.toLong())}")
-                    maybeAutoSave(outFile, outBytes)
+            WorkspaceStorage.cleanOutputDir(applicationContext)
+            val base = vm.mergePhotoName.substringBeforeLast('.').ifBlank { "merged" }
+            val outFile = File(WorkspaceStorage.outputDir(applicationContext), "${base}_merged.live.jpg")
+
+            MotionPhotoConverter.writeOppoLive2(
+                coverJpeg = coverResult.jpegBytes,
+                videoFile = prepVideo.file,
+                videoOffset = prepVideo.offset,
+                videoLength = prepVideo.length,
+                outFile = outFile,
+                tsUs = 0L
+            )
+
+            if (prepVideo.wasRemuxed && prepVideo.file !== rawVideoFile) {
+                prepVideo.file.delete()
+            }
+
+            val outSize = outFile.length()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                vm.lastOutputFile = outFile
+                vm.lastOutputSize = outSize
+                vm.lastOutputIsOppo = true
+                vm.savedGalleryUri = null
+                setBusy(false)
+                if (coverResult.wasTranscoded) {
+                    log("封面已自动摆正并转为 sRGB JPEG（${coverResult.width}×${coverResult.height}）")
                 }
-            } catch (e: Exception) {
-                runOnUiThread { setBusy(false); appendLog("合成失败：${e.message}") }
+                if (prepVideo.wasRemuxed) {
+                    log("已将 .MOV 无损重封装为标准 MP4")
+                }
+                log("合成完成 → OPPO Live2 实况图（${WorkspaceStorage.formatSize(outSize)}）")
+                renderState()
+                if (autoSaveEnabled()) {
+                    saveOutputWithPermissionCheck(outFile, isAuto = true)
+                }
             }
         }
     }
 
-    private fun writeOutput(bytes: ByteArray, fileName: String): File {
-        val outDir = File(getExternalFilesDir(Environment.DIRECTORY_PICTURES), "LivePhotoConvert")
-        outDir.mkdirs()
-        val outFile = File(outDir, fileName)
-        FileOutputStream(outFile).use { it.write(bytes) }
-        return outFile
+    private fun saveOutputWithPermissionCheck(file: File, isAuto: Boolean = false) {
+        if (Build.VERSION.SDK_INT < 29) {
+            val hasWrite = ContextCompat.checkSelfPermission(
+                this, Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!hasWrite && !isAuto) {
+                pendingLegacySaveFile = file
+                requestWritePermLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                return
+            }
+        }
+        performGallerySave(file, isAuto)
     }
 
-    /** 设置开启「自动保存到相册」时，转换成功后自动写入相册。 */
-    private fun maybeAutoSave(outFile: File, outBytes: ByteArray) {
-        if (!autoSaveEnabled()) return
-        runOnBackground {
+    private fun performGallerySave(file: File, isAuto: Boolean) {
+        vm.executor.execute {
             try {
-                val uri = saveToGallery(outFile)
+                val uri = WorkspaceStorage.saveToGallery(applicationContext, file)
                 runOnUiThread {
-                    appendLog("已自动保存到相册：$uri")
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    vm.savedGalleryUri = uri.toString()
+                    log(if (isAuto) "已自动保存到相册（Pictures/LivePhotos）" else "已保存到相册（Pictures/LivePhotos）")
+                    if (!isAuto) toast("已保存到相册")
+                    renderState()
                 }
             } catch (e: Exception) {
-                runOnUiThread { appendLog("自动保存失败：${e.message}") }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    log("${if (isAuto) "自动保存" else "保存"}失败：${e.message}")
+                }
             }
         }
     }
 
-    /** API 29+ 写 MediaStore 相册；更老版本用扫描 app 目录。 */
-    private fun saveToGallery(file: File): Uri {
-        return if (Build.VERSION.SDK_INT >= 29) {
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/LivePhotos")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            val uri = contentResolver.insert(collection, values)
-                ?: throw IllegalStateException("无法创建相册条目")
-            contentResolver.openOutputStream(uri)?.use { out ->
-                file.inputStream().use { it.copyTo(out) }
-            } ?: throw IllegalStateException("无法写入相册")
-            values.clear()
-            values.put(MediaStore.Images.Media.IS_PENDING, 0)
-            contentResolver.update(uri, values, null, null)
-            uri
+    private fun renderState() {
+        val mergeMode = vm.mode == MainViewModel.Mode.MERGE
+        convertSection.visibility = if (mergeMode) View.GONE else View.VISIBLE
+        mergeSection.visibility = if (mergeMode) View.VISIBLE else View.GONE
+        btnToOppo.visibility = if (mergeMode) View.GONE else View.VISIBLE
+        btnToGoogle.visibility = if (mergeMode) View.GONE else View.VISIBLE
+        btnMerge.visibility = if (mergeMode) View.VISIBLE else View.GONE
+
+        progress.visibility = if (vm.busy) View.VISIBLE else View.GONE
+        updateGoogleApiVisibility()
+
+        // 渲染模式 1 预览与标签
+        val p = vm.parseResult
+        if (p == null) {
+            previewThumbCard.visibility = View.GONE
+            pairHelperRow.visibility = View.GONE
+            fileInfo.text = "尚未选择文件"
+            fileDetail.text = "点击上方按钮导入动态图，或直接从相册「分享」到本应用"
+            styleChip("待导入", isError = false, isHighlight = false, isTertiary = false)
         } else {
-            MediaScannerCompat.scan(this, file)
-            Uri.fromFile(file)
+            val thumb = vm.coverPreview
+            if (thumb != null && !thumb.isRecycled) {
+                previewThumb.setImageBitmap(thumb)
+                previewThumbCard.visibility = View.VISIBLE
+            } else {
+                previewThumbCard.visibility = View.GONE
+            }
+            fileInfo.text = vm.loadedName
+
+            val hasPair = vm.pairVideoFile != null
+            when {
+                hasPair -> styleChip("iPhone Live Photo", isError = false, isHighlight = true, isTertiary = false)
+                p.format == MotionPhotoParser.Format.OPPO -> styleChip("OPPO Live2", isError = false, isHighlight = false, isTertiary = true)
+                p.format == MotionPhotoParser.Format.GOOGLE -> styleChip("Google 动态图", isError = false, isHighlight = true, isTertiary = false)
+                p.format == MotionPhotoParser.Format.SAMSUNG -> styleChip("三星动态图", isError = false, isHighlight = true, isTertiary = false)
+                p.format == MotionPhotoParser.Format.XIAOMI -> styleChip("小米动态图", isError = false, isHighlight = true, isTertiary = false)
+                p.format == MotionPhotoParser.Format.GENERIC_MOTION -> styleChip("动态图片", isError = false, isHighlight = false, isTertiary = false)
+                p.format == MotionPhotoParser.Format.HEIC_STILL -> styleChip("HEIC 静态图", isError = true, isHighlight = false, isTertiary = false)
+                p.format == MotionPhotoParser.Format.PLAIN_JPEG -> styleChip("普通 JPEG", isError = true, isHighlight = false, isTertiary = false)
+                else -> styleChip("无动态视频", isError = true, isHighlight = false, isTertiary = false)
+            }
+
+            fileDetail.text = buildString {
+                append(WorkspaceStorage.formatSize(vm.loadedSize))
+                p.exifOrientation?.takeIf { it != 1 }?.let { append(" · 方向$it") }
+                when {
+                    p.videoStart > 0L -> {
+                        append(" · 视频 ${WorkspaceStorage.formatSize(p.videoLength)}")
+                        p.videoCodecHint?.let { append(" · $it") }
+                    }
+                    hasPair -> {
+                        append(" · 配对 ${WorkspaceStorage.formatSize(vm.pairVideoSize)}")
+                        vm.pairVideoCodec?.let { append(" · $it") }
+                    }
+                    else -> append(" · 未找到动态视频")
+                }
+            }
+
+            val needVideo = !vm.hasConvertVideo()
+            pairHelperRow.visibility = if (needVideo) View.VISIBLE else View.GONE
+            btnGrantVideoPerm.visibility =
+                if (needVideo && !WorkspaceStorage.hasMediaVideoPermission(this)) View.VISIBLE else View.GONE
         }
-    }
 
-    private fun queryDisplayName(uri: Uri): String? {
-        return contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
-            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-    }
-
-    private fun formatSize(bytes: Long): String {
-        if (bytes < 1024) return "$bytes B"
-        val kb = bytes / 1024.0
-        if (kb < 1024) return "%.1f KB".format(kb)
-        return "%.2f MB".format(kb / 1024.0)
-    }
-
-    /**
-     * 封面转 JPEG：已经是 JPEG 直接返回；HEIC 等其它格式用系统解码器转成 JPEG
-     * （iPhone Live Photo 的主图常为 HEIC，OPPO Live2 封面必须是 JPEG）。
-     */
-    private fun ensureJpegCover(cover: ByteArray): ByteArray {
-        if (cover.size >= 2 && cover[0] == 0xFF.toByte() && cover[1] == 0xD8.toByte()) return cover
-        val bmp = BitmapFactory.decodeByteArray(cover, 0, cover.size)
-            ?: throw IllegalStateException("无法解码封面（仅支持 JPEG / HEIC 等系统可解码格式）")
-        val bos = ByteArrayOutputStream()
-        if (!bmp.compress(Bitmap.CompressFormat.JPEG, 92, bos)) {
-            throw IllegalStateException("封面转 JPEG 失败")
+        // 渲染模式 2 信息
+        val mp = vm.mergePhotoPreview
+        if (mp != null && !mp.isRecycled) {
+            mergeThumb.setImageBitmap(mp)
+            mergeThumbCard.visibility = View.VISIBLE
+        } else {
+            mergeThumbCard.visibility = View.GONE
         }
-        appendLog("封面是 HEIC/非 JPEG，已转码为 JPEG")
-        return bos.toByteArray()
+        photoInfo.text = if (vm.mergePhotoFile != null) {
+            "封面：${vm.mergePhotoName} · ${WorkspaceStorage.formatSize(vm.mergePhotoSize)}"
+        } else {
+            "尚未选择照片封面"
+        }
+        videoInfo.text = if (vm.mergeVideoFile != null) {
+            buildString {
+                append("视频：${vm.mergeVideoName} · ${WorkspaceStorage.formatSize(vm.mergeVideoSize)}")
+                vm.mergeVideoCodec?.let { append(" · $it") }
+                if (vm.mergeVideoDurationMs > 0L) {
+                    append(" · %.1fs".format(vm.mergeVideoDurationMs / 1000.0))
+                }
+            }
+        } else {
+            "尚未选择视频"
+        }
+
+        btnSave.text = if (vm.savedGalleryUri != null) "已保存到相册 ✓" else "保存到相册"
+        logView.text = vm.logLines.toString()
+        scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
+
+        val preferGoogle = p?.format == MotionPhotoParser.Format.OPPO && vm.pairVideoFile == null
+        styleActionButton(btnToOppo, filled = !preferGoogle)
+        styleActionButton(btnToGoogle, filled = preferGoogle)
+
+        refreshButtons()
+    }
+
+    private fun styleActionButton(btn: MaterialButton, filled: Boolean) {
+        val bg = ThemeHelper.resolveThemeColor(
+            this,
+            if (filled) com.google.android.material.R.attr.colorPrimary else com.google.android.material.R.attr.colorSecondaryContainer
+        )
+        val fg = ThemeHelper.resolveThemeColor(
+            this,
+            if (filled) com.google.android.material.R.attr.colorOnPrimary else com.google.android.material.R.attr.colorOnSecondaryContainer
+        )
+        btn.backgroundTintList = ColorStateList.valueOf(bg)
+        btn.setTextColor(fg)
+        btn.iconTint = ColorStateList.valueOf(fg)
+    }
+
+    private fun styleChip(label: String, isError: Boolean, isHighlight: Boolean, isTertiary: Boolean) {
+        formatChip.text = label
+        val (bgAttr, fgAttr) = when {
+            isError -> com.google.android.material.R.attr.colorErrorContainer to com.google.android.material.R.attr.colorOnErrorContainer
+            isTertiary -> com.google.android.material.R.attr.colorTertiaryContainer to com.google.android.material.R.attr.colorOnTertiaryContainer
+            isHighlight -> com.google.android.material.R.attr.colorPrimaryContainer to com.google.android.material.R.attr.colorOnPrimaryContainer
+            else -> com.google.android.material.R.attr.colorSecondaryContainer to com.google.android.material.R.attr.colorOnSecondaryContainer
+        }
+        formatChip.chipBackgroundColor = ColorStateList.valueOf(ThemeHelper.resolveThemeColor(this, bgAttr))
+        formatChip.setTextColor(ThemeHelper.resolveThemeColor(this, fgAttr))
     }
 
     private fun setBusy(b: Boolean) {
-        busy = b
+        vm.busy = b
         progress.visibility = if (b) View.VISIBLE else View.GONE
         refreshButtons()
     }
 
     private fun refreshButtons() {
-        val mergeMode = toggleMode.checkedButtonId == R.id.btnModeMerge
-        val hasFile = loadedBytes != null && !busy
+        val mergeMode = vm.mode == MainViewModel.Mode.MERGE
+        val busy = vm.busy
         btnPick.isEnabled = !busy
+        btnPickFiles.isEnabled = !busy
+        btnPickGoogleApi.isEnabled = !busy
+        btnPickPairVideo.isEnabled = !busy
+        btnGrantVideoPerm.isEnabled = !busy
         btnPickPhoto.isEnabled = !busy
         btnPickVideo.isEnabled = !busy
+
         if (mergeMode) {
-            btnMerge.isEnabled = !busy && photoBytes != null && videoBytes != null
+            val canMerge = !busy && vm.mergePhotoFile != null && vm.mergeVideoFile != null
+            btnMerge.isEnabled = canMerge
+            btnMerge.alpha = if (canMerge) 1f else 0.45f
         } else {
-            btnToOppo.isEnabled = hasFile
-            btnToGoogle.isEnabled = hasFile
+            val canConvert = !busy && vm.loadedFile != null && vm.hasConvertVideo()
+            btnToOppo.isEnabled = canConvert
+            btnToGoogle.isEnabled = canConvert
+            btnToOppo.alpha = if (canConvert) 1f else 0.45f
+            btnToGoogle.alpha = if (canConvert) 1f else 0.45f
         }
-        btnShare.isEnabled = !busy && lastOutput != null
-        btnSave.isEnabled = btnShare.isEnabled
+
+        val hasOutput = !busy && vm.lastOutputFile?.exists() == true
+        btnShare.isEnabled = hasOutput
+        btnSave.isEnabled = hasOutput
+        btnShare.alpha = if (hasOutput) 1f else 0.45f
+        btnSave.alpha = if (hasOutput) 1f else 0.45f
     }
 
-    private fun appendLog(text: String) {
-        logView.append(if (logView.text.isEmpty()) text else "\n$text")
-        scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
+    private fun log(text: String) {
+        vm.appendLogLine(text)
+        if (::logView.isInitialized) {
+            logView.text = vm.logLines.toString()
+            scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
+        }
     }
 
     private fun toast(msg: String) {
@@ -648,15 +1008,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun runOnBackground(block: () -> Unit) {
-        Thread {
+        vm.executor.execute {
             try {
                 block()
             } catch (e: Throwable) {
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     setBusy(false)
-                    appendLog("出错了：${e.message}")
+                    log("处理失败：${e.message ?: e.javaClass.simpleName}")
                 }
             }
-        }.start()
+        }
     }
 }

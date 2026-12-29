@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 浅色模式图标按钮前景 -->
-    <item android:color="@color/fluent_text_primary_light" />
-</selector>

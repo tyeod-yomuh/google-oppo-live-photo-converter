@@ -11,11 +11,12 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import java.io.File
+import java.util.concurrent.Executors
 
 /**
- * Google 相册（云端）导入流程：
- *   OAuth 授权（浏览器）→ sessions.create（API）→ 浏览器打开 pickerUri+/autoclose 选照片
- *   → 轮询 sessions.get → mediaItems.list → baseUrl 下载 → 缓存文件 → 返回 URI 给主页。
+ * Google 相册（云端）Picker API 导入流程：
+ *   OAuth 授权（浏览器）→ sessions.create → pickerUri+/autoclose 选照片
+ *   → 轮询 sessions.get → mediaItems.list → 流式下载到缓存 → 返回 URI 给主页。
  */
 class GooglePhotosActivity : AppCompatActivity() {
 
@@ -35,31 +36,49 @@ class GooglePhotosActivity : AppCompatActivity() {
     }
 
     private lateinit var status: TextView
+    private lateinit var retryBtn: Button
     private lateinit var cancelBtn: Button
+    private val executor = Executors.newSingleThreadExecutor()
+    @Volatile
     private var running = false
+    @Volatile
+    private var destroyed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeHelper.applyTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_google_photos)
+        ThemeHelper.applyEdgeToEdge(this, findViewById(R.id.gpRoot))
 
         status = findViewById(R.id.gpStatus)
+        retryBtn = findViewById(R.id.gpRetry)
         cancelBtn = findViewById(R.id.gpCancel)
-        cancelBtn.setOnClickListener { finish() }
+        cancelBtn.setOnClickListener {
+            running = false
+            finish()
+        }
+        retryBtn.setOnClickListener {
+            retryBtn.visibility = View.GONE
+            startPickerFlow()
+        }
 
-        // 可能是 OAuth 回调直接拉起（单任务模式）：先处理回调，否则正常启动流程
         if (handleOAuthCallback(intent)) return
-
         startPickerFlow()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (handleOAuthCallback(intent)) {
-            // 回调处理完成，继续后续流程
-        }
+        setIntent(intent)
+        handleOAuthCallback(intent)
     }
 
-    /** 处理 sbbeylivephoto://oauth2callback 回调。返回 true 表示消费了回调。 */
+    override fun onDestroy() {
+        destroyed = true
+        running = false
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+
     private fun handleOAuthCallback(intent: Intent): Boolean {
         val uri = intent.dataString ?: return false
         if (!uri.startsWith(GoogleAuth.REDIRECT_URI)) return false
@@ -67,11 +86,11 @@ class GooglePhotosActivity : AppCompatActivity() {
         val (code, state) = GoogleAuth.parseCallback(uri)
         val savedState = prefs.getString(KEY_STATE, null)
         if (state == null || savedState == null || state != savedState) {
-            setStatus("授权回调校验失败，请重试")
+            showFailure("授权回调校验失败，请重试")
             return true
         }
         if (code == null) {
-            setStatus("授权被取消")
+            showFailure("授权被取消")
             return true
         }
         setStatus("授权成功，正在连接 Google 相册…")
@@ -79,19 +98,15 @@ class GooglePhotosActivity : AppCompatActivity() {
         val secret = prefs.getString(KEY_CLIENT_SECRET, "")
         val verifier = prefs.getString(KEY_VERIFIER, "") ?: ""
         runOnBackground {
-            try {
-                val result = GoogleAuth.exchangeCode(clientId, secret, code, verifier)
-                prefs.edit()
-                    .putString(KEY_ACCESS, result.accessToken)
-                    .putString(KEY_REFRESH, result.refreshToken)
-                    .putLong(KEY_EXPIRES_AT, System.currentTimeMillis() + result.expiresInSec * 1000)
-                    .putString(KEY_VERIFIER, null)
-                    .putString(KEY_STATE, null)
-                    .apply()
-                runOnUiThread { continuePickerFlow() }
-            } catch (e: Exception) {
-                runOnUiThread { setStatus("授权失败：${e.message}") }
-            }
+            val result = GoogleAuth.exchangeCode(clientId, secret, code, verifier)
+            prefs.edit()
+                .putString(KEY_ACCESS, result.accessToken)
+                .putString(KEY_REFRESH, result.refreshToken)
+                .putLong(KEY_EXPIRES_AT, System.currentTimeMillis() + result.expiresInSec * 1000)
+                .remove(KEY_VERIFIER)
+                .remove(KEY_STATE)
+                .apply()
+            postUi { continuePickerFlow() }
         }
         return true
     }
@@ -100,7 +115,7 @@ class GooglePhotosActivity : AppCompatActivity() {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val clientId = prefs.getString(KEY_CLIENT_ID, "") ?: ""
         if (clientId.isBlank()) {
-            setStatus("还没配置 Google 客户端 ID\n请先到「设置 → Google 相册接入」填入 OAuth Client ID")
+            showFailure("还没配置 Google 客户端 ID\n请先到「设置 → Google 相册接入」填入 OAuth Client ID")
             return
         }
         ensureTokenThen { continuePickerFlow() }
@@ -127,9 +142,9 @@ class GooglePhotosActivity : AppCompatActivity() {
                         .putString(KEY_REFRESH, result.refreshToken ?: refresh)
                         .putLong(KEY_EXPIRES_AT, System.currentTimeMillis() + result.expiresInSec * 1000)
                         .apply()
-                    runOnUiThread { after() }
-                } catch (e: Exception) {
-                    runOnUiThread {
+                    postUi { after() }
+                } catch (_: Exception) {
+                    postUi {
                         setStatus("登录已过期，需要重新授权")
                         startBrowserOAuth()
                     }
@@ -151,58 +166,57 @@ class GooglePhotosActivity : AppCompatActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)))
         } catch (e: Exception) {
-            setStatus("无法打开浏览器：${e.message}")
+            showFailure("无法打开浏览器：${e.message}")
         }
     }
 
-    /** 创建会话 → 浏览器打开 pickerUri 选照片 → 轮询 → 列表 → 下载。 */
     private fun continuePickerFlow() {
         if (running) return
         running = true
+        retryBtn.visibility = View.GONE
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val token = prefs.getString(KEY_ACCESS, "") ?: ""
         val apiKey = prefs.getString(KEY_API_KEY, "") ?: ""
         if (token.isEmpty()) {
-            setStatus("没有有效的登录凭证，请重试")
             running = false
+            showFailure("没有有效的登录凭证，请重试")
             return
         }
         setStatus("正在创建选择会话…")
         runOnBackground {
-            try {
-                val session = GooglePhotosClient.createSession(token, apiKey)
-                prefs.edit().putString(KEY_SESSION, session.id).apply()
-                val pickerUri = session.pickerUri + "/autoclose"
-                runOnUiThread {
-                    setStatus("已打开 Google 相册选择器\n选好照片后浏览器会自动关闭并返回")
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pickerUri)))
-                    } catch (e: Exception) {
-                        setStatus("无法打开浏览器：${e.message}")
-                        running = false
-                    }
-                }
-                // 轮询等待用户完成选择（浏览器在前台，本页在后台，轮询线程不受影响）
-                var waited = 0L
-                val interval = session.pollIntervalSec * 1000
-                while (running && waited < MAX_WAIT_MS) {
-                    Thread.sleep(interval.coerceIn(2000, 15000))
-                    waited += interval.coerceIn(2000, 15000)
-                    val s = GooglePhotosClient.getSession(token, apiKey, session.id)
-                    if (s.mediaItemsSet) {
-                        val items = GooglePhotosClient.listMediaItems(token, apiKey, session.id)
-                        runOnUiThread { downloadFirst(items, token) }
-                        return@runOnBackground
-                    }
-                }
-                runOnUiThread {
-                    setStatus("等待超时，未检测到选择结果\n（如果已在浏览器选好，请返回本页点右上角「重试」）")
+            val session = GooglePhotosClient.createSession(token, apiKey)
+            prefs.edit().putString(KEY_SESSION, session.id).apply()
+            val pickerUri = session.pickerUri + "/autoclose"
+            postUi {
+                setStatus("已打开 Google 相册选择器\n选好照片后浏览器会自动关闭并返回")
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pickerUri)))
+                } catch (e: Exception) {
                     running = false
+                    showFailure("无法打开浏览器：${e.message}")
                 }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    setStatus("出错：${e.message}")
-                    running = false
+            }
+            var waited = 0L
+            val interval = (session.pollIntervalSec * 1000).coerceIn(2000L, 15000L)
+            while (running && !destroyed && waited < MAX_WAIT_MS) {
+                try {
+                    Thread.sleep(interval)
+                } catch (_: InterruptedException) {
+                    return@runOnBackground
+                }
+                if (!running || destroyed) return@runOnBackground
+                waited += interval
+                val s = GooglePhotosClient.getSession(token, apiKey, session.id)
+                if (s.mediaItemsSet) {
+                    val items = GooglePhotosClient.listMediaItems(token, apiKey, session.id)
+                    postUi { downloadFirst(items, token) }
+                    return@runOnBackground
+                }
+            }
+            if (running && !destroyed) {
+                running = false
+                postUi {
+                    showFailure("等待超时，未检测到选择结果\n如果已在浏览器选好，请点击下方「重试」")
                 }
             }
         }
@@ -211,28 +225,25 @@ class GooglePhotosActivity : AppCompatActivity() {
     private fun downloadFirst(items: List<GooglePhotosClient.MediaItem>, token: String) {
         val item = items.firstOrNull()
         if (item == null) {
-            setStatus("没有选到素材，请重试")
             running = false
+            showFailure("没有选到素材，请重试")
             return
         }
         setStatus("正在下载：${item.filename ?: item.id}")
         runOnBackground {
-            try {
-                val isVideo = (item.mimeType ?: "").startsWith("video")
-                val url = GooglePhotosClient.downloadUrl(item.baseUrl, isVideo)
-                val bytes = GooglePhotosClient.download(url, token)
-                val dir = File(cacheDir, "GooglePhotos").apply { mkdirs() }
-                val name = sanitize(item.filename ?: (if (isVideo) "picked.mp4" else "picked.jpg"))
-                val file = File(dir, name)
-                file.writeBytes(bytes)
-                val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val isVideo = (item.mimeType ?: "").startsWith("video")
+            val url = GooglePhotosClient.downloadUrl(item.baseUrl, isVideo)
+            WorkspaceStorage.cleanGoogleCache(applicationContext)
+            val dir = WorkspaceStorage.googleCacheDir(applicationContext)
+            val name = sanitize(item.filename ?: (if (isVideo) "picked.mp4" else "picked.jpg"))
+            val file = File(dir, name)
+            GooglePhotosClient.downloadToFile(url, token, file)
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            postUi {
+                running = false
                 setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_EXTRA_URI, uri.toString()))
-                runOnUiThread { setStatus("完成，返回主页…"); finish() }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    setStatus("下载失败：${e.message}")
-                    running = false
-                }
+                setStatus("完成，返回主页…")
+                finish()
             }
         }
     }
@@ -247,14 +258,25 @@ class GooglePhotosActivity : AppCompatActivity() {
         if (::status.isInitialized) status.text = text
     }
 
+    private fun showFailure(text: String) {
+        setStatus(text)
+        if (::retryBtn.isInitialized) retryBtn.visibility = View.VISIBLE
+    }
+
+    private fun postUi(block: () -> Unit) {
+        runOnUiThread {
+            if (!destroyed && !isFinishing) block()
+        }
+    }
+
     private fun runOnBackground(block: () -> Unit) {
-        Thread {
+        executor.execute {
             try {
                 block()
             } catch (e: Throwable) {
-                runOnUiThread { setStatus("出错了：${e.message}") }
                 running = false
+                postUi { showFailure("出错：${e.message ?: e.javaClass.simpleName}") }
             }
-        }.start()
+        }
     }
 }

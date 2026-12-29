@@ -20,6 +20,13 @@
     <string name="settings_auto_save_desc">转换成功自动写入相册（Pictures/LivePhotos）</string>
     <string name="settings_hevc_hint">HEVC 兼容性提示</string>
     <string name="settings_hevc_hint_desc">内嵌视频为 HEVC 时显示兼容性提醒</string>
+    <string name="settings_import_source">默认导入方式</string>
+    <string name="settings_import_source_desc">决定主页「导入」按钮优先打开的来源</string>
+    <string name="import_auto">自动（Google 相册优先）</string>
+    <string name="import_picker">系统相册</string>
+    <string name="import_files">文件管理器（支持多选）</string>
+    <string name="settings_cache_title">缓存与临时空间</string>
+    <string name="settings_cache_clear">清理缓存</string>
 
     <!-- Google 相册接入 -->
     <string name="settings_google_title">Google 相册（云端）导入</string>

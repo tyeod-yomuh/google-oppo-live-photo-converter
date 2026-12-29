@@ -115,7 +115,7 @@ object GoogleAuth {
         }
         return TokenResult(
             accessToken = access,
-            refreshToken = obj.optString("refresh_token", null).takeIf { !it.isNullOrEmpty() },
+            refreshToken = obj.optString("refresh_token", "").takeIf { it.isNotEmpty() },
             expiresInSec = obj.optLong("expires_in", 3600)
         )
     }

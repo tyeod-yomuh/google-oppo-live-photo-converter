@@ -8,20 +8,36 @@
     android:background="?android:attr/colorBackground">
 
     <LinearLayout
+        android:id="@+id/rootContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingStart="20dp"
         android:paddingEnd="20dp"
-        android:paddingTop="16dp"
+        android:paddingTop="18dp"
         android:paddingBottom="32dp">
 
-        <!-- Fluent 标题导航区 -->
+        <!-- Google Material 3 Expressive × Meta 顶部栏 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical">
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="12dp"
+                app:cardCornerRadius="14dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/app_name"
+                    android:src="@drawable/ic_launcher" />
+            </com.google.android.material.card.MaterialCardView>
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -32,12 +48,12 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
                     android:text="@string/app_name"
-                    android:textAppearance="?attr/textAppearanceHeadlineLarge"
-                    android:textSize="28sp"
+                    android:textSize="24sp"
                     android:textStyle="bold"
                     android:textColor="?attr/colorOnBackground"
-                    android:letterSpacing="0"
+                    android:letterSpacing="-0.01"
                     android:includeFontPadding="false" />
 
                 <TextView
@@ -45,15 +61,17 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:text="@string/app_subtitle"
-                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textSize="12sp"
                     android:textColor="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnSettings"
-                style="@style/FluentIconButton"
+                style="@style/M3TonalIconButton"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
+                android:contentDescription="@string/settings_title"
                 android:insetLeft="0dp"
                 android:insetTop="0dp"
                 android:insetRight="0dp"
@@ -63,60 +81,46 @@
                 app:iconSize="22dp" />
         </LinearLayout>
 
-        <!-- 输入卡片（Win11 面板：8dp 圆角） -->
+        <!-- 主输入卡片（24dp 超椭圆） -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardInput"
+            style="@style/M3ExpressiveCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            app:cardCornerRadius="8dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="0dp">
+            android:layout_marginTop="18dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="18dp">
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="输入"
-                    android:textAppearance="?attr/textAppearanceTitleMedium"
-                    android:textSize="17sp"
-                    android:textStyle="bold"
-                    android:textColor="?attr/colorOnSurface" />
-
-                <!-- Fluent 分段控件（Win11 Segmented 风格） -->
+                <!-- 胶囊分段模式切换 -->
                 <com.google.android.material.button.MaterialButtonToggleGroup
                     android:id="@+id/toggleMode"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/fluent_segment_bg"
-                    android:padding="2dp"
+                    android:background="@drawable/m3_segment_bg"
+                    android:padding="4dp"
                     app:checkedButton="@id/btnModeConvert"
                     app:selectionRequired="true"
                     app:singleSelection="true">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnModeConvert"
-                        style="@style/FluentSegmentButton"
+                        style="@style/M3SegmentPillButton"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="动态图转换"
-                        android:textSize="13sp" />
+                        android:text="动态图转换" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnModeMerge"
-                        style="@style/FluentSegmentButton"
+                        style="@style/M3SegmentPillButton"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="照片+视频"
-                        android:textSize="13sp" />
+                        android:text="照片+视频合成" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
                 <!-- 模式 1：动态图转换 -->
@@ -130,20 +134,50 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:text="支持 iPhone、Google、三星、小米、华为等各厂商动态图片，一键转成 OPPO Live2"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:text="支持 iPhone、Google、三星、小米等动态图，完整保留 EXIF 方向与 P3 色彩"
                         android:textSize="13sp"
+                        android:lineSpacingExtra="2dp"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnPick"
-                        style="@style/FluentAccentButton"
+                        style="@style/M3FilledPillButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:minHeight="50dp"
-                        android:text="导入"
-                        android:textSize="16sp" />
+                        android:layout_marginTop="14dp"
+                        android:minHeight="52dp"
+                        android:text="导入照片 / 动态图"
+                        app:icon="@drawable/ic_pick"
+                        app:iconGravity="textStart"
+                        app:iconSize="20dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPickFiles"
+                            style="@style/M3TonalPillButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:minHeight="44dp"
+                            android:text="从文件多选 (HEIC+MOV)"
+                            android:textSize="13sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPickGoogleApi"
+                            style="@style/M3TonalPillButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:minHeight="44dp"
+                            android:text="云端相册"
+                            android:textSize="13sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
 
                     <com.google.android.material.progressindicator.LinearProgressIndicator
                         android:id="@+id/progress"
@@ -153,58 +187,114 @@
                         android:indeterminate="true"
                         android:visibility="gone"
                         app:indicatorColor="?attr/colorPrimary"
-                        app:trackCornerRadius="2dp"
+                        app:trackCornerRadius="4dp"
                         app:trackThickness="4dp" />
 
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginTop="14dp"
-                        android:background="?attr/colorOutlineVariant" />
-
+                    <!-- 媒体预览与识别标签槽 -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
+                        android:background="@drawable/m3_log_well_bg"
+                        android:padding="12dp"
                         android:orientation="horizontal"
                         android:gravity="center_vertical">
 
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/formatChip"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="未识别"
-                            app:chipStrokeWidth="0dp" />
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/previewThumbCard"
+                            android:layout_width="74dp"
+                            android:layout_height="74dp"
+                            android:layout_marginEnd="12dp"
+                            android:visibility="gone"
+                            app:cardCornerRadius="16dp"
+                            app:cardElevation="0dp"
+                            app:strokeWidth="1dp"
+                            app:strokeColor="?attr/colorOutlineVariant">
+
+                            <ImageView
+                                android:id="@+id/previewThumb"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="照片预览"
+                                android:scaleType="centerCrop" />
+                        </com.google.android.material.card.MaterialCardView>
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:layout_marginStart="12dp"
                             android:orientation="vertical">
 
-                            <TextView
-                                android:id="@+id/fileInfo"
+                            <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="尚未选择文件"
-                                android:textAppearance="?attr/textAppearanceTitleSmall"
-                                android:textSize="15sp"
-                                android:textStyle="bold"
-                                android:textColor="?attr/colorOnSurface"
-                                android:ellipsize="middle"
-                                android:singleLine="true" />
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical">
+
+                                <com.google.android.material.chip.Chip
+                                    android:id="@+id/formatChip"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="待导入"
+                                    app:chipCornerRadius="16dp"
+                                    app:chipMinHeight="28dp"
+                                    app:chipStrokeWidth="0dp" />
+
+                                <TextView
+                                    android:id="@+id/fileInfo"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:layout_marginStart="8dp"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="尚未选择文件"
+                                    android:textSize="15sp"
+                                    android:textColor="?attr/colorOnSurface"
+                                    android:ellipsize="middle"
+                                    android:singleLine="true" />
+                            </LinearLayout>
 
                             <TextView
                                 android:id="@+id/fileDetail"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="点击上方按钮导入动态图片"
-                                android:textAppearance="?attr/textAppearanceBodySmall"
-                                android:textSize="13sp"
+                                android:layout_marginTop="4dp"
+                                android:text="点击上方按钮导入动态图，或直接从相册「分享」到本应用"
+                                android:textSize="12sp"
+                                android:lineSpacingExtra="2dp"
                                 android:textColor="?attr/colorOnSurfaceVariant" />
                         </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- iPhone 实况缺少内嵌视频时的引导操作条 -->
+                    <LinearLayout
+                        android:id="@+id/pairHelperRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPickPairVideo"
+                            style="@style/M3TonalPillButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:minHeight="42dp"
+                            android:text="补选配对视频 (.MOV / .MP4)"
+                            android:textSize="13sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnGrantVideoPerm"
+                            style="@style/M3TonalPillButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:minHeight="42dp"
+                            android:text="自动匹配"
+                            android:textSize="13sp"
+                            android:visibility="gone" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -220,127 +310,180 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:text="选一张照片做封面 + 一段视频，合成 OPPO Live2 实况图"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:text="选一张照片做封面（JPG / HEIC / PNG）+ 一段视频（MP4 / MOV），直接合成 OPPO Live2"
                         android:textSize="13sp"
+                        android:lineSpacingExtra="2dp"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnPickPhoto"
-                        style="@style/FluentStandardButton"
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPickPhoto"
+                            style="@style/M3TonalPillButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:minHeight="48dp"
+                            android:text="选择照片封面"
+                            android:textSize="14sp"
+                            app:icon="@drawable/ic_pick"
+                            app:iconGravity="textStart"
+                            app:iconSize="18dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPickVideo"
+                            style="@style/M3TonalPillButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="8dp"
+                            android:minHeight="48dp"
+                            android:text="选择视频"
+                            android:textSize="14sp"
+                            app:icon="@drawable/ic_video"
+                            app:iconGravity="textStart"
+                            app:iconSize="18dp" />
+                    </LinearLayout>
+
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:minHeight="48dp"
-                        android:text="选择照片封面"
-                        android:textSize="15sp" />
+                        android:background="@drawable/m3_log_well_bg"
+                        android:padding="12dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnPickVideo"
-                        style="@style/FluentStandardButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:minHeight="48dp"
-                        android:text="选择视频"
-                        android:textSize="15sp" />
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/mergeThumbCard"
+                            android:layout_width="60dp"
+                            android:layout_height="60dp"
+                            android:layout_marginEnd="10dp"
+                            android:visibility="gone"
+                            app:cardCornerRadius="14dp"
+                            app:cardElevation="0dp"
+                            app:strokeWidth="1dp"
+                            app:strokeColor="?attr/colorOutlineVariant">
 
-                    <TextView
-                        android:id="@+id/photoInfo"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:text="尚未选择照片封面"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
-                        android:textSize="13sp"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
+                            <ImageView
+                                android:id="@+id/mergeThumb"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="封面预览"
+                                android:scaleType="centerCrop" />
+                        </com.google.android.material.card.MaterialCardView>
 
-                    <TextView
-                        android:id="@+id/videoInfo"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="尚未选择视频"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
-                        android:textSize="13sp"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/photoInfo"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="尚未选择照片封面"
+                                android:textSize="13sp"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:ellipsize="middle"
+                                android:singleLine="true" />
+
+                            <TextView
+                                android:id="@+id/videoInfo"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="尚未选择视频"
+                                android:textSize="13sp"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:ellipsize="middle"
+                                android:singleLine="true" />
+                        </LinearLayout>
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- 转换卡片 -->
+        <!-- 转换输出卡片 -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardConvert"
+            style="@style/M3ExpressiveCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            app:cardCornerRadius="8dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="0dp">
+            android:layout_marginTop="14dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="18dp">
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="转换"
-                    android:textAppearance="?attr/textAppearanceTitleMedium"
-                    android:textSize="17sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="转换输出"
+                    android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnToOppo"
-                    style="@style/FluentAccentButton"
+                    style="@style/M3FilledPillButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:minHeight="50dp"
+                    android:minHeight="52dp"
                     android:text="转为 OPPO Live2 实况图"
-                    android:textSize="16sp" />
+                    app:icon="@drawable/ic_oppo"
+                    app:iconGravity="textStart"
+                    app:iconSize="20dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnToGoogle"
-                    style="@style/FluentStandardButton"
+                    style="@style/M3TonalPillButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:minHeight="46dp"
+                    android:minHeight="48dp"
                     android:text="反向转为 Google 动态图"
-                    android:textSize="15sp" />
+                    app:icon="@drawable/ic_google"
+                    app:iconGravity="textStart"
+                    app:iconSize="18dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnMerge"
-                    style="@style/FluentAccentButton"
+                    style="@style/M3FilledPillButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:minHeight="50dp"
+                    android:minHeight="52dp"
                     android:text="合成 OPPO Live2 实况图"
-                    android:textSize="16sp"
-                    android:visibility="gone" />
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_combine"
+                    app:iconGravity="textStart"
+                    app:iconSize="20dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- 结果卡片 -->
+        <!-- 结果与日志卡片 -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardResult"
+            style="@style/M3ExpressiveCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            app:cardCornerRadius="8dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="0dp">
+            android:layout_marginTop="14dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="18dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -352,41 +495,49 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="结果"
-                        android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textSize="17sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="结果与记录"
+                        android:textSize="16sp"
                         android:textStyle="bold"
                         android:textColor="?attr/colorOnSurface" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnShare"
-                        style="@style/FluentStandardButton"
+                        style="@style/M3TonalPillButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:minHeight="40dp"
                         android:text="分享"
-                        android:textSize="14sp" />
+                        android:textSize="13sp"
+                        app:icon="@drawable/ic_share"
+                        app:iconGravity="textStart"
+                        app:iconSize="16dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSave"
-                        style="@style/FluentStandardButton"
+                        style="@style/M3TonalPillButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:minHeight="40dp"
                         android:text="保存到相册"
-                        android:textSize="14sp" />
+                        android:textSize="13sp"
+                        app:icon="@drawable/ic_save"
+                        app:iconGravity="textStart"
+                        app:iconSize="16dp" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/logView"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/m3_log_well_bg"
+                    android:padding="12dp"
                     android:fontFamily="monospace"
                     android:lineSpacingExtra="4dp"
                     android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

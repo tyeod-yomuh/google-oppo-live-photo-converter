@@ -1,21 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/gpRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:paddingStart="20dp"
     android:paddingEnd="20dp"
-    android:paddingTop="16dp"
-    android:paddingBottom="24dp"
+    android:paddingTop="20dp"
+    android:paddingBottom="28dp"
     android:background="?android:attr/colorBackground">
 
     <TextView
         android:id="@+id/gpTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium"
         android:text="Google 相册导入"
-        android:textSize="28sp"
+        android:textSize="26sp"
         android:textStyle="bold"
         android:textColor="?attr/colorOnBackground"
         android:includeFontPadding="false" />
@@ -25,20 +26,32 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="20dp"
+        android:background="@drawable/m3_log_well_bg"
+        android:padding="20dp"
         android:gravity="center"
         android:text="准备中…"
-        android:textSize="16sp"
+        android:textSize="15sp"
         android:textColor="?attr/colorOnSurfaceVariant"
         android:lineSpacingExtra="6dp" />
 
     <com.google.android.material.button.MaterialButton
-        android:id="@+id/gpCancel"
-        style="@style/FluentStandardButton"
+        android:id="@+id/gpRetry"
+        style="@style/M3FilledPillButton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:minHeight="50dp"
+        android:text="重试"
+        android:visibility="gone" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/gpCancel"
+        style="@style/M3TonalPillButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
         android:minHeight="48dp"
-        android:text="返回"
-        android:textSize="15sp" />
+        android:text="返回" />
 
 </LinearLayout>

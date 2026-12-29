@@ -1,12 +1,12 @@
 # Google ↔ OPPO 实况图片转换器（Android）
 
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF)
+![Kotlin](https://img.shields.io/badge/Kotlin-1.9-7F52FF)
 ![License](https://img.shields.io/badge/License-MIT-blue)
-![Release](https://img.shields.io/github/v/release/SB-bey/google-oppo-live-photo-converter)
+![Release](https://img.shields.io/github/v/release/tyeod-yomuh/google-oppo-live-photo-converter)
 
 一个把 **任何厂商的动态图片**（iPhone Live Photo / Google / 三星 / 小米 / 华为等）以及 **照片 + 视频** 全部变成 **OPPO 相册可识别的 Live2 实况图片** 的安卓应用，
-同时支持 OPPO Live2 反向转回 Google 动态图片。素材一个「导入」按钮搞定：优先直接打开 **Google 相册**（可选云端照片），未安装自动回退系统相册。
+同时支持 OPPO Live2 反向转回 Google 动态图片。采用 **Material 3 Expressive × Meta 现代设计语言**，完整保留拍摄方向、EXIF 元数据与 Display P3 色彩，全流式低内存处理。
 
 格式逆向与字节布局参考 [Young-Spark/oppo-live-photo-maker](https://github.com/Young-Spark/oppo-live-photo-maker)（MIT 协议），
 已在 ColorOS 14+ 真机样本上验证。
@@ -15,62 +15,39 @@
 
 ## 功能
 
-### 1. 双输入模式（主页顶部切换）
+### 1. 双输入模式（主页顶部胶囊切换）
 
 | 模式 | 说明 |
 | --- | --- |
-| **动态图转换** | iPhone / Google / 三星 / 小米 / 华为等所有厂商动态图 → OPPO Live2（可反向 → Google 动态图） |
-| **照片 + 视频合成** | 选一张封面照片 + 一段视频 → 直接合成 OPPO Live2 实况图（原仓库核心功能） |
+| **动态图转换** | iPhone / Google / 三星 / 小米 / 华为等所有厂商动态图 → OPPO Live2（支持反向 → Google 动态图） |
+| **照片 + 视频合成** | 选一张封面照片（JPG/HEIC/PNG/WebP）+ 一段视频（MP4/MOV）→ 直接合成 OPPO Live2 实况图 |
 
-### 2. 一个「导入」按钮
+### 2. 多种便捷导入方式
 
-主页只有一个 **「导入」** 按钮，自动选择最佳来源：
-
-- **优先直接打开 Google Photos 应用**选图——云端备份的照片也能选，**无需任何配置**
-- **未安装 Google Photos 时**自动回退系统照片选择器（Android 13+ Photo Picker 同样聚合云端相册）
-- Android 8~12 自动回退系统文件选择器，也支持从云盘等文件服务导入
+- **一键导入**：优先打开 **Google Photos** 选图（可选云端照片），未安装自动回退系统相册（可在设置中切换默认导入来源）
+- **文件多选**：支持直接选中 `HEIC + .MOV` 成对导入或从文件管理器读取原图
+- **系统分享直达**：在系统相册、Google 相册或文件管理器中点击 **分享 → 实况转换器**（支持单图或 `HEIC + MOV` 多文件）
+- **iPhone Live Photo 自动/引导配对**：自动按同名查找 `.MOV`，并在缺失时提供一键补选配对视频；QuickTime `.MOV` 自动无损重封装为标准 MP4（保留旋转与 AAC 音轨）
+- **真实方向缩略图预览**：导入后即刻展示摆正后的预览图与格式标签、方向、视频编码信息
 
 ### 3. 设置页（主页右上角齿轮）
 
-- **液态玻璃效果**：半透明磨砂玻璃质感卡片（浅色 / 深色自动适配）
-- **主题颜色**：跟随系统（iOS 蓝）/ 蓝色 / 紫色 / 绿色 / 粉色，即时生效
-- **Fluent Design（Windows 11 / WinUI）**：accent 蓝、Mica 灰背景、4dp 圆角按钮、Segmented 分段控件、Fluent 开关、Acrylic 液态玻璃
-- **转换后自动保存到相册**（Pictures/LivePhotos）
+- **Material 3 Expressive 现代界面**：24dp 超椭圆卡片、胶囊按钮、Tonal 容器与暗色 slate 质感，深浅色全适配
+- **液态玻璃效果**：半透明磨砂玻璃质感卡片
+- **主题颜色**：Android 12+ 支持 **Material You 壁纸动态取色**，并内置 Google 蓝 / 紫 / 绿 / 粉多套完整色板，即时生效
+- **默认导入方式**：自动（Google 相册优先）/ 系统相册 / 文件管理器
+- **转换后自动保存到相册**（`Pictures/LivePhotos`，自动避免重复保存）
 - **HEVC 兼容性提示**开关
-- **Google 相册凭据配置**（OAuth Client ID / Secret / API Key）
+- **一键清理缓存**：实时查看临时工作区占用并一键释放空间
+- **Google 相册 Picker API 直连**（可选配置 OAuth Client ID / Secret / API Key）
 
-### 4. 格式能力
+### 4. 元数据、性能与格式能力
 
-- 自动识别 Google Motion Photo / 三星 Motion Photo / OPPO Live2 / 普通 JPEG，格式标签实时显示
-- **iPhone Live Photo 支持**：自动按同名 .MOV 配对视频（HEIC 主图自动转码 JPEG 封面）
-- 通用解析：Container Directory / MicroVideoOffset / SamsungCamera:MotionPhotoOffset / MPF / ftyp 扫描多级兜底
-- 内嵌视频 H.264 / HEVC 均可透传（HEVC 可选显示兼容性提醒）
-- 转换结果可**分享**或**保存到相册**
-
----
-
-## 用 Google 相册导入
-
-主页「动态图转换」模式下的 **「用 Google 相册导入」** 按钮会直接拉起 Google Photos 应用
-（通过系统 `ACTION_PICK` 指定 Google Photos 包名，Android 11+ 已在 manifest 声明包可见性），
-在 Google Photos 里既能选本地照片，也能选 **云端备份** 的照片。**完全不需要任何配置**。
-如果设备没装 Google Photos，会自动回退到系统照片选择器。
-
-### （可选）Google Photos Picker API 直连
-
-如需不依赖 Google Photos 应用的云端直连方式，可用官方
-[Google Photos Picker API](https://developers.google.com/photos/picker/guides/get-started)（OAuth 2.0 PKCE 公共客户端，凭据只存本机）：
-
-1. 打开 [console.cloud.google.com](https://console.cloud.google.com)，新建项目
-2. 「APIs & Services → Library」搜索并启用 **Google Photos Picker API**
-3. 「APIs & Services → OAuth consent screen」填应用名，把自己的 Google 账号加为测试用户
-4. 「Credentials → Create credentials → OAuth client ID」，类型选 **Web application**，Authorized redirect URIs 填：
-   ```
-   sbbeylivephoto://oauth2callback
-   ```
-5. 在 App 的「设置 → Google 相册接入」填入 Client ID（如换 token 报错，再把 Client secret 填上）
-
-> 授权 / 选择 / 下载全程走官方接口；下载的素材缓存到应用私有目录，转换完成后可删除。
+- **完整保留方向与色彩**：
+  - JPEG 封面零重压缩透传，支持 **iPhone 大端 (`MM`) / 小端 (`II`) EXIF** 原位追加式注入 `Oplus_8388608`，完整保留 `Orientation`、拍摄时间、GPS、机型与 Display P3 `ICC_PROFILE`
+  - 非 JPEG（iPhone HEIC / PNG / WebP）通过 `ImageDecoder` 自动按 `irot`/`EXIF` 摆正并转至 sRGB，同步迁移拍摄时间、GPS 与机型元数据，消除偏色与横竖倒置
+- **全厂商识别**：OPPO Live2 / Google Motion Photo（MicroVideo + Container + UltraHDR GainMap）/ 三星（`MotionPhoto_Data` SEF + `SamsungCamera`）/ 小米（`MiCamera`）/ 通用尾插 MP4 / 普通 JPEG / HEIC
+- **全流式零 OOM 架构**：大文件直落工作区并按片段流式装配输出，无需将几十 MB 视频全量读入堆内存；跳转 `moov` 盒子精确识别 H.264 / HEVC（兼容 `moov` 在文件末尾的 MOV/MP4）
 
 ---
 
@@ -78,42 +55,29 @@
 
 OPPO 实况图片 = JPEG + 末尾追加 MP4，加上一组 XMP 元数据 + MPF（Multi-Picture Format）APP2 段。
 
-关键 XMP 字段（缺一不可）：
+关键 XMP / EXIF / MPF 字段：
 
 - `GCamera:MotionPhoto=1` / `MotionPhotoVersion=1`
-- `OpCamera:MotionPhotoOwner=oplus`
-- `OpCamera:OLivePhotoVersion=2`
-- `OpCamera:MotionPhotoFeatureFlag=1`
-- `OpCamera:VideoLength=<视频字节数>`
+- `OpCamera:MotionPhotoOwner=oplus` / `OLivePhotoVersion=2` / `MotionPhotoFeatureFlag=1` / `VideoLength=<视频字节数>`
 - `Container:Directory` 包含 Primary JPEG + MotionPhoto MP4 两段
-- EXIF `UserComment=Oplus_8388608`
+- EXIF `UserComment=Oplus_8388608`（保留原图全部 IFD0 / ExifIFD / GPS 标签）
 - MPF `NumberOfImages=1`，`MPImageType=Baseline MP Primary`
-
-Google 动态图片（Pixel 系尾插式）= JPEG + 末尾追加 MP4 + XMP：
-
-- `GCamera:MotionPhoto=1` / `MicroVideo=1` / `MicroVideoVersion=1`
-- `GCamera:MicroVideoOffset=<视频字节数>`
-
-转换流程：
-
-1. 解析 JPEG 段，读取 XMP / MPF，定位内嵌视频起点
-   （优先级：`MicroVideoOffset` > `Container:Directory` > `OpCamera:VideoLength` > MPF 条目 > `ftyp` 扫描）
-2. 剥离旧元数据段，注入目标格式的 EXIF / XMP / MPF
-3. 追加视频字节，得到目标格式的动态图片
 
 核心代码：
 
 | 文件 | 职责 |
 | --- | --- |
-| `JpegUtil.kt` | JPEG 段扫描 / 剥离 / 插入 |
-| `XmpUtil.kt` | XMP 包构造与解析（GCamera / OpCamera / Container） |
-| `ExifUtil.kt` | 最小 EXIF（UserComment） |
-| `MpfUtil.kt` | MPF APP2 段构造与解析 |
-| `MotionPhotoParser.kt` | 格式识别与视频提取 |
-| `MotionPhotoConverter.kt` | 双向重封装（Google ↔ OPPO） |
-| `GoogleAuth.kt` | OAuth 2.0 PKCE（授权 / 换 token / 刷新） |
-| `GooglePhotosClient.kt` | Google Photos Picker API 客户端（会话 / 列表 / 下载） |
-| `GooglePhotosActivity.kt` | 云端导入编排（授权 → 选择 → 下载 → 回传） |
+| `JpegUtil.kt` | JPEG 段扫描（支持递进式多 SOS 与精准 EOI 截断）/ 元数据重写 / 流式拷贝 |
+| `ExifUtil.kt` | 端序无关 (`MM`/`II`) 原位追加式 EXIF 补丁与方向读取、紧凑重建兜底 |
+| `XmpUtil.kt` | XMP 包构造与解析（兼容属性式/元素式、GainMap/Padding 偏移、时间戳保留） |
+| `MpfUtil.kt` | MPF APP2 段构造与解析（支持 `MM`/`II`） |
+| `MotionPhotoParser.kt` | 流式多厂商动态图识别、三星 SEF / 小米 / GainMap 解析与 `moov` 编码探测 |
+| `MotionPhotoConverter.kt` | 双向重封装与大文件流式组装输出 |
+| `CoverTranscoder.kt` | HEIC/非 JPEG 方向自动摆正、Display P3 → sRGB 映射与 EXIF 迁移 |
+| `VideoRemuxer.kt` | QuickTime `.MOV` → 标准 MP4 无损重封装（保留旋转与音轨） |
+| `WorkspaceStorage.kt` | 流式工作区、SQL 精准 `.MOV` 配对、相册写入与缓存清理 |
+| `ThemeHelper.kt` / `MainViewModel.kt` | Material 3 主题、Material You 动态取色、安全边距与状态持久化 |
+| `GoogleAuth.kt` / `GooglePhotosClient.kt` / `GooglePhotosActivity.kt` | Google Photos Picker API OAuth 2.0 PKCE 云端直连流式导入 |
 
 ---
 
@@ -123,47 +87,25 @@ Google 动态图片（Pixel 系尾插式）= JPEG + 末尾追加 MP4 + XMP：
 | --- | --- |
 | v1.0.0 | 首个可用版：Google ↔ OPPO 双向转换，全本地处理 |
 | v1.1.0 | Material Design 3 现代化界面：圆角卡片、动态取色、明暗模式 |
-| v1.2.0 | 补全逻辑：照片 + 视频 → OPPO Live2 合成模式；新增设置页（液态玻璃 / 主题色 / 自动保存 / HEVC 提示） |
-| v1.3.0 | Google 相册（云端）导入：Google Photos Picker API + OAuth PKCE；本地选择升级系统 Photo Picker |
-| v1.4.0 | 「用 Google 相册导入」：直接拉起 Google Photos 应用选图（含云端照片），零配置；未安装自动回退系统相册 |
-| v1.5.0 | **iOS 设计语言（Apple HIG）**：iOS 色板、大标题导航、分组圆角卡片、分段控件、iOS 绿色开关，深浅色全适配 |
-| v2.0.0 | **通用动态图大版本**：单一「导入」按钮（优先 Google Photos、自动回退系统相册）；支持 iPhone / Google / 三星 / 小米 / 华为等所有厂商动态图 → OPPO Live2；iPhone Live Photo 同名 .MOV 自动配对 + HEIC 封面转码 |
-| v2.1.0 | **Fluent Design（Windows 11 / WinUI）**：accent 蓝色板、Mica 灰背景、4dp 圆角按钮、Segmented 分段控件、Fluent 开关、Acrylic 液态玻璃，深浅色全适配 |
+| v1.2.0 | 双输入模式（照片 + 视频合成）+ 设置页 + 液态玻璃 |
+| v1.3.0 | Google 相册（云端）Picker API + OAuth PKCE 导入 |
+| v1.4.0 | 「用 Google 相册导入」：直接拉起 Google Photos 应用选图 |
+| v1.5.0 | iOS 设计语言改造 |
+| v2.0.0 | 通用动态图大版本：全厂商支持 + iPhone `.MOV` 配对 + HEIC 转码 |
+| v2.1.0 | Fluent Design 设计语言（Windows 11 / WinUI） |
+| v2.2.0 | **全面重构与可靠性大版本**：修复 iPhone EXIF 大端/小端方向丢失、Display P3 偏色、HEIC 转码线程崩溃、MPF 偏移、三星 SEF / GainMap / `moov` 在尾部识别、设置页状态与凭据错位等多项漏洞；升级 **Material 3 Expressive × Meta** 胶囊超椭圆设计语言、缩略图预览、系统分享直达与多选；全流式低内存装配 + 缓存自动管理 + R8 Release 瘦身至 ~2.1 MB |
 
 ---
 
-## 构建（命令行）
+## 构建与测试（命令行）
 
-需要 JDK 17 + Android SDK（platform 34 / build-tools 34）。
-
-```bash
-export JAVA_HOME=/path/to/jdk-17
-export ANDROID_HOME=/path/to/android-sdk
-
-# 生成签名密钥（或直接用仓库里的 keystore，别名 motionphoto）
-keytool -genkeypair -v -keystore app/keystore/release.keystore -alias motionphoto \
-  -keyalg RSA -keysize 2048 -validity 10000 -storepass motionphoto2026 -keypass motionphoto2026 \
-  -dname "CN=YourName, OU=LivePhoto, O=YourOrg, L=City, ST=Province, C=CN"
-
-./gradlew assembleRelease
-# 输出：app/build/outputs/apk/release/app-release.apk
-```
-
-测试：
+需要 JDK 17+ 与 Android SDK（platform 34 / build-tools 34）：
 
 ```bash
-./gradlew testDebugUnitTest
-# 16 个用例：格式识别 / 字节布局 / 双向往返 / 真实样本端到端 / PKCE / API JSON 解析
+./gradlew testDebugUnitTest lintDebug assembleRelease
+# 单元测试：23 个用例全部通过（含 iPhone 大小端 EXIF / Display P3 / 三星 SEF / GainMap / MPF / HEIC irot / 流式输出 / PKCE）
+# Release APK 输出：app/build/outputs/apk/release/app-release.apk
 ```
-
----
-
-## 兼容性
-
-- minSdk 26（Android 8.0+）
-- OPPO 实况识别：ColorOS 14+ 已确认；老固件可能不识别
-- HEVC 视频在部分旧机型相册可能无法播放动画（转换后仍可正常当图片打开）
-- 「导入」优先需要设备安装 Google Photos 应用（未安装会自动回退系统相册）
 
 ---
 

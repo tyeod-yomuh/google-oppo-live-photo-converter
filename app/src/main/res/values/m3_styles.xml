@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Material 3 Expressive × Meta 胶囊主按钮：全圆角胶囊、主题色填充 -->
+    <style name="M3FilledPillButton" parent="Widget.Material3.Button">
+        <item name="backgroundTint">?attr/colorPrimary</item>
+        <item name="android:textColor">?attr/colorOnPrimary</item>
+        <item name="iconTint">?attr/colorOnPrimary</item>
+        <item name="cornerRadius">28dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:letterSpacing">0.01</item>
+        <item name="android:elevation">0dp</item>
+    </style>
+
+    <!-- Material 3 色调胶囊按钮（Tonal Button）：柔和半饱和容器色、无刺眼边框 -->
+    <style name="M3TonalPillButton" parent="Widget.Material3.Button.TonalButton">
+        <item name="backgroundTint">?attr/colorSecondaryContainer</item>
+        <item name="android:textColor">?attr/colorOnSecondaryContainer</item>
+        <item name="iconTint">?attr/colorOnSecondaryContainer</item>
+        <item name="cornerRadius">24dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0.01</item>
+        <item name="android:elevation">0dp</item>
+    </style>
+
+    <!-- Material 3 胶囊分段切换按钮 -->
+    <style name="M3SegmentPillButton" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/m3_segment_btn_bg</item>
+        <item name="android:textColor">@color/m3_segment_btn_text</item>
+        <item name="cornerRadius">20dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:letterSpacing">0.01</item>
+        <item name="android:elevation">0dp</item>
+        <item name="android:insetTop">2dp</item>
+        <item name="android:insetBottom">2dp</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <!-- Material 3 圆形 Tonal 图标按钮 -->
+    <style name="M3TonalIconButton" parent="Widget.Material3.Button.IconButton.Filled.Tonal">
+        <item name="backgroundTint">@color/m3_icon_btn_bg</item>
+        <item name="iconTint">@color/m3_icon_btn_fg</item>
+        <item name="cornerRadius">22dp</item>
+        <item name="android:elevation">0dp</item>
+    </style>
+
+    <!-- Material 3 大圆角（24dp）超椭圆卡片 -->
+    <style name="M3ExpressiveCard" parent="Widget.Material3.CardView.Elevated">
+        <item name="cardBackgroundColor">?attr/colorSurface</item>
+        <item name="cardCornerRadius">24dp</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeColor">?attr/colorOutlineVariant</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+</resources>

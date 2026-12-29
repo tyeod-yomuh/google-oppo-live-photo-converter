@@ -70,6 +70,26 @@ object GooglePhotosClient {
         return conn.inputStream.use { it.readBytes() }
     }
 
+    /** 流式下载素材直接写入磁盘，避免大文件占满堆内存。 */
+    fun downloadToFile(url: String, accessToken: String, destFile: java.io.File): Long {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 30000
+        conn.readTimeout = 120000
+        conn.setRequestProperty("Authorization", "Bearer $accessToken")
+        val code = conn.responseCode
+        if (code != 200) {
+            val err = conn.errorStream?.bufferedReader()?.readText() ?: ""
+            throw IOException("下载失败 HTTP $code：${err.take(200)}")
+        }
+        destFile.parentFile?.mkdirs()
+        return conn.inputStream.use { ins ->
+            java.io.FileOutputStream(destFile).use { out ->
+                JpegUtil.copyStream(ins, out)
+            }
+        }
+    }
+
     /** 构造下载 URL：图片追加 =d，视频追加 =dv。 */
     fun downloadUrl(baseUrl: String, isVideo: Boolean): String {
         val suffix = if (isVideo) "=dv" else "=d"

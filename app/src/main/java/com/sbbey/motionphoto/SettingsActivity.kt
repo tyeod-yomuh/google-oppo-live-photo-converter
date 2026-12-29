@@ -1,17 +1,15 @@
 package com.sbbey.motionphoto
 
 import android.content.Context
-import android.content.res.Configuration
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
-import android.view.View
+import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.ChipGroup
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
 
@@ -23,20 +21,31 @@ class SettingsActivity : AppCompatActivity() {
         const val KEY_THEME = "theme"
         const val KEY_AUTO_SAVE = "auto_save"
         const val KEY_HEVC_HINT = "hevc_hint"
+        const val KEY_IMPORT_SOURCE = "import_source"
+        private const val STATE_CHANGED = "state_changed"
     }
 
     private var changed = false
+    private lateinit var cacheSizeText: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeHelper.applyTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
+        ThemeHelper.applyEdgeToEdge(this, findViewById(R.id.settingsRoot))
+
+        changed = savedInstanceState?.getBoolean(STATE_CHANGED, false) ?: false
+        if (changed) setResult(RESULT_OK)
 
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val gPrefs = getSharedPreferences(GooglePhotosActivity.PREFS, Context.MODE_PRIVATE)
 
         val switchLiquidGlass: MaterialSwitch = findViewById(R.id.switchLiquidGlass)
         val switchAutoSave: MaterialSwitch = findViewById(R.id.switchAutoSave)
         val switchHevcHint: MaterialSwitch = findViewById(R.id.switchHevcHint)
         val themeGroup: ChipGroup = findViewById(R.id.themeGroup)
+        val importSourceGroup: ChipGroup = findViewById(R.id.importSourceGroup)
+        cacheSizeText = findViewById(R.id.cacheSizeText)
 
         switchLiquidGlass.isChecked = prefs.getBoolean(KEY_LIQUID_GLASS, false)
         switchAutoSave.isChecked = prefs.getBoolean(KEY_AUTO_SAVE, false)
@@ -52,20 +61,35 @@ class SettingsActivity : AppCompatActivity() {
         }
         themeGroup.check(themeChipId)
 
+        val importSource = prefs.getString(KEY_IMPORT_SOURCE, "auto") ?: "auto"
+        val importChipId = when (importSource) {
+            "picker" -> R.id.chipImportPicker
+            "files" -> R.id.chipImportFiles
+            else -> R.id.chipImportAuto
+        }
+        importSourceGroup.check(importChipId)
+
+        val cards = listOf(
+            findViewById<MaterialCardView>(R.id.cardAppearance),
+            findViewById<MaterialCardView>(R.id.cardBehavior),
+            findViewById<MaterialCardView>(R.id.cardGoogle)
+        )
+        ThemeHelper.applyLiquidGlass(this, cards, switchLiquidGlass.isChecked)
+
         switchLiquidGlass.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(KEY_LIQUID_GLASS, checked).apply()
-            changed = true
-            applyLiquidGlass(checked)
+            markChanged()
+            ThemeHelper.applyLiquidGlass(this, cards, checked)
         }
         switchAutoSave.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(KEY_AUTO_SAVE, checked).apply()
-            changed = true
+            markChanged()
         }
         switchHevcHint.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(KEY_HEVC_HINT, checked).apply()
-            changed = true
+            markChanged()
         }
-        themeGroup.setOnCheckedStateChangeListener { group, checkedIds ->
+        themeGroup.setOnCheckedStateChangeListener { _, checkedIds ->
             if (checkedIds.isNotEmpty()) {
                 val id = checkedIds[0]
                 val name = when (id) {
@@ -75,58 +99,100 @@ class SettingsActivity : AppCompatActivity() {
                     R.id.chipThemePink -> "pink"
                     else -> "system"
                 }
-                prefs.edit().putString(KEY_THEME, name).apply()
-                changed = true
+                if (name != prefs.getString(KEY_THEME, "system")) {
+                    prefs.edit().putString(KEY_THEME, name).apply()
+                    markChanged()
+                    recreate()
+                }
+            }
+        }
+        importSourceGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+            if (checkedIds.isNotEmpty()) {
+                val mode = when (checkedIds[0]) {
+                    R.id.chipImportPicker -> "picker"
+                    R.id.chipImportFiles -> "files"
+                    else -> "auto"
+                }
+                prefs.edit().putString(KEY_IMPORT_SOURCE, mode).apply()
+                markChanged()
             }
         }
 
+        findViewById<MaterialButton>(R.id.btnClearCache).setOnClickListener {
+            Thread {
+                val freed = WorkspaceStorage.clearAllCaches(applicationContext)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        refreshCacheSize()
+                        Toast.makeText(
+                            this,
+                            "已清理 ${WorkspaceStorage.formatSize(freed)} 缓存",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }.start()
+        }
+        refreshCacheSize()
+
         findViewById<MaterialButton>(R.id.btnBack).setOnClickListener { finish() }
 
-        // Google 相册凭据（实时保存）
+        // Google 相册凭据（正确存入 GooglePhotosActivity.PREFS！）
         val inputClientId = findViewById<TextInputEditText>(R.id.inputClientId)
         val inputClientSecret = findViewById<TextInputEditText>(R.id.inputClientSecret)
         val inputApiKey = findViewById<TextInputEditText>(R.id.inputApiKey)
-        inputClientId.setText(prefs.getString(GooglePhotosActivity.KEY_CLIENT_ID, ""))
-        inputClientSecret.setText(prefs.getString(GooglePhotosActivity.KEY_CLIENT_SECRET, ""))
-        inputApiKey.setText(prefs.getString(GooglePhotosActivity.KEY_API_KEY, ""))
-        fun save(edit: TextInputEditText, key: String) {
+        // 兼容旧版误写入 settings prefs 的迁移
+        val existingId = gPrefs.getString(GooglePhotosActivity.KEY_CLIENT_ID, "")
+            ?.ifBlank { prefs.getString(GooglePhotosActivity.KEY_CLIENT_ID, "") ?: "" } ?: ""
+        val existingSecret = gPrefs.getString(GooglePhotosActivity.KEY_CLIENT_SECRET, "")
+            ?.ifBlank { prefs.getString(GooglePhotosActivity.KEY_CLIENT_SECRET, "") ?: "" } ?: ""
+        val existingApiKey = gPrefs.getString(GooglePhotosActivity.KEY_API_KEY, "")
+            ?.ifBlank { prefs.getString(GooglePhotosActivity.KEY_API_KEY, "") ?: "" } ?: ""
+        if (existingId.isNotBlank() && gPrefs.getString(GooglePhotosActivity.KEY_CLIENT_ID, "").isNullOrBlank()) {
+            gPrefs.edit()
+                .putString(GooglePhotosActivity.KEY_CLIENT_ID, existingId)
+                .putString(GooglePhotosActivity.KEY_CLIENT_SECRET, existingSecret)
+                .putString(GooglePhotosActivity.KEY_API_KEY, existingApiKey)
+                .apply()
+        }
+
+        inputClientId.setText(existingId)
+        inputClientSecret.setText(existingSecret)
+        inputApiKey.setText(existingApiKey)
+
+        fun saveGPhotos(edit: TextInputEditText, key: String) {
             edit.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun afterTextChanged(s: Editable?) {
-                    prefs.edit().putString(key, s?.toString() ?: "").apply()
-                    changed = true
+                    gPrefs.edit().putString(key, s?.toString()?.trim() ?: "").apply()
                 }
             })
         }
-        save(inputClientId, GooglePhotosActivity.KEY_CLIENT_ID)
-        save(inputClientSecret, GooglePhotosActivity.KEY_CLIENT_SECRET)
-        save(inputApiKey, GooglePhotosActivity.KEY_API_KEY)
-
-        applyLiquidGlass(switchLiquidGlass.isChecked)
+        saveGPhotos(inputClientId, GooglePhotosActivity.KEY_CLIENT_ID)
+        saveGPhotos(inputClientSecret, GooglePhotosActivity.KEY_CLIENT_SECRET)
+        saveGPhotos(inputApiKey, GooglePhotosActivity.KEY_API_KEY)
     }
 
-    private fun applyLiquidGlass(enabled: Boolean) {
-        val cards = listOf(
-            findViewById<MaterialCardView>(R.id.cardAppearance),
-            findViewById<MaterialCardView>(R.id.cardBehavior),
-            findViewById<MaterialCardView>(R.id.cardGoogle)
-        )
-        if (enabled) {
-            val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                    Configuration.UI_MODE_NIGHT_YES
-            val surface = ContextCompat.getColor(
-                this, if (dark) R.color.liquid_glass_surface_dark else R.color.liquid_glass_surface
-            )
-            val stroke = ContextCompat.getColor(
-                this, if (dark) R.color.liquid_glass_stroke_dark else R.color.liquid_glass_stroke
-            )
-            for (card in cards) {
-                card.setCardBackgroundColor(surface)
-                card.strokeColor = stroke
-                card.strokeWidth = resources.getDimensionPixelSize(R.dimen.liquid_glass_stroke)
+    private fun refreshCacheSize() {
+        Thread {
+            val bytes = WorkspaceStorage.calculateCacheBytes(applicationContext)
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    cacheSizeText.text = "当前临时文件与缓存占用：${WorkspaceStorage.formatSize(bytes)}"
+                }
             }
-        }
+        }.start()
+    }
+
+    private fun markChanged() {
+        changed = true
+        setResult(RESULT_OK)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_CHANGED, changed)
     }
 
     override fun finish() {

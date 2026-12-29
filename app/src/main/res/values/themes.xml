@@ -1,14 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 公共基础：iOS 风格浅色主题 + 沉浸式系统栏 -->
+    <!-- Material 3 浅色基础主题 + 透明状态栏/导航栏 -->
     <style name="AppThemeBase" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 
-    <!-- iOS 蓝（默认） -->
+    <!-- Google 蓝（默认） -->
     <style name="AppTheme" parent="AppThemeBase">
         <item name="colorPrimary">@color/md_light_primary</item>
         <item name="colorOnPrimary">@color/md_light_onPrimary</item>
@@ -24,7 +23,10 @@
         <item name="colorOnTertiaryContainer">@color/md_light_onTertiaryContainer</item>
         <item name="colorError">@color/md_light_error</item>
         <item name="colorOnError">@color/md_light_onError</item>
+        <item name="colorErrorContainer">@color/md_light_errorContainer</item>
+        <item name="colorOnErrorContainer">@color/md_light_onErrorContainer</item>
         <item name="android:colorBackground">@color/md_light_background</item>
+        <item name="colorOnBackground">@color/md_light_onBackground</item>
         <item name="colorSurface">@color/md_light_surface</item>
         <item name="colorOnSurface">@color/md_light_onSurface</item>
         <item name="colorSurfaceVariant">@color/md_light_surfaceVariant</item>
@@ -33,8 +35,8 @@
         <item name="colorOutlineVariant">@color/md_light_outlineVariant</item>
     </style>
 
-    <!-- iOS 紫 -->
-    <style name="AppThemePurple" parent="AppThemeBase">
+    <!-- 紫 -->
+    <style name="AppThemePurple" parent="AppTheme">
         <item name="colorPrimary">@color/md_purple_primary</item>
         <item name="colorOnPrimary">@color/md_purple_onPrimary</item>
         <item name="colorPrimaryContainer">@color/md_purple_primaryContainer</item>
@@ -47,10 +49,12 @@
         <item name="colorOnTertiary">@color/md_purple_onTertiary</item>
         <item name="colorTertiaryContainer">@color/md_purple_tertiaryContainer</item>
         <item name="colorOnTertiaryContainer">@color/md_purple_onTertiaryContainer</item>
+        <item name="android:colorBackground">@color/md_purple_background</item>
+        <item name="colorSurfaceVariant">@color/md_purple_surfaceVariant</item>
     </style>
 
-    <!-- iOS 绿 -->
-    <style name="AppThemeGreen" parent="AppThemeBase">
+    <!-- 绿 -->
+    <style name="AppThemeGreen" parent="AppTheme">
         <item name="colorPrimary">@color/md_green_primary</item>
         <item name="colorOnPrimary">@color/md_green_onPrimary</item>
         <item name="colorPrimaryContainer">@color/md_green_primaryContainer</item>
@@ -63,10 +67,12 @@
         <item name="colorOnTertiary">@color/md_green_onTertiary</item>
         <item name="colorTertiaryContainer">@color/md_green_tertiaryContainer</item>
         <item name="colorOnTertiaryContainer">@color/md_green_onTertiaryContainer</item>
+        <item name="android:colorBackground">@color/md_green_background</item>
+        <item name="colorSurfaceVariant">@color/md_green_surfaceVariant</item>
     </style>
 
-    <!-- iOS 粉 -->
-    <style name="AppThemePink" parent="AppThemeBase">
+    <!-- 粉 -->
+    <style name="AppThemePink" parent="AppTheme">
         <item name="colorPrimary">@color/md_pink_primary</item>
         <item name="colorOnPrimary">@color/md_pink_onPrimary</item>
         <item name="colorPrimaryContainer">@color/md_pink_primaryContainer</item>
@@ -79,8 +85,10 @@
         <item name="colorOnTertiary">@color/md_pink_onTertiary</item>
         <item name="colorTertiaryContainer">@color/md_pink_tertiaryContainer</item>
         <item name="colorOnTertiaryContainer">@color/md_pink_onTertiaryContainer</item>
+        <item name="android:colorBackground">@color/md_pink_background</item>
+        <item name="colorSurfaceVariant">@color/md_pink_surfaceVariant</item>
     </style>
 
-    <!-- 跟随系统：iOS 语言下等同默认 iOS 蓝 -->
+    <!-- 跟随系统（API 31+ 通过 DynamicColors 动态取色，低版本回退 Google 蓝） -->
     <style name="AppThemeDynamic" parent="AppTheme" />
 </resources>
