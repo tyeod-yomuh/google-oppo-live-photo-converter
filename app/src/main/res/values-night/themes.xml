@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Material 3 深色基础主题 -->
-    <style name="AppThemeBase" parent="Theme.Material3.DayNight.NoActionBar">
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- 原生 Material 深色基础主题 -->
+    <style name="AppThemeBase" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+        <item name="android:windowBackground">?android:attr/colorBackground</item>
+        <item name="android:colorPrimary">?attr/colorPrimary</item>
+        <item name="android:colorAccent">?attr/colorPrimary</item>
     </style>
 
     <!-- Google 蓝（深色） -->
@@ -92,6 +96,6 @@
         <item name="colorSurfaceVariant">@color/md_pink_surfaceVariant_dark</item>
     </style>
 
-    <!-- 跟随系统（深色） -->
+    <!-- 跟随系统（深色，API 31+ 通过 values-night-v31 动态取色） -->
     <style name="AppThemeDynamic" parent="AppTheme" />
 </resources>

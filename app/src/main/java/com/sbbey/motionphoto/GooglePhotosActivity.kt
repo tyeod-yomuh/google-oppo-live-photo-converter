@@ -8,8 +8,6 @@ import android.os.Bundle
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.FileProvider
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -18,7 +16,7 @@ import java.util.concurrent.Executors
  *   OAuth 授权（浏览器）→ sessions.create → pickerUri+/autoclose 选照片
  *   → 轮询 sessions.get → mediaItems.list → 流式下载到缓存 → 返回 URI 给主页。
  */
-class GooglePhotosActivity : AppCompatActivity() {
+class GooglePhotosActivity : Activity() {
 
     companion object {
         const val PREFS = "gphotos"
@@ -53,6 +51,18 @@ class GooglePhotosActivity : AppCompatActivity() {
         status = findViewById(R.id.gpStatus)
         retryBtn = findViewById(R.id.gpRetry)
         cancelBtn = findViewById(R.id.gpCancel)
+        UiKit.stylePillButton(
+            retryBtn,
+            ThemeHelper.resolveThemeColor(this, R.attr.colorPrimary),
+            ThemeHelper.resolveThemeColor(this, R.attr.colorOnPrimary),
+            radiusDp = 28f
+        )
+        UiKit.stylePillButton(
+            cancelBtn,
+            ThemeHelper.resolveThemeColor(this, R.attr.colorSecondaryContainer),
+            ThemeHelper.resolveThemeColor(this, R.attr.colorOnSecondaryContainer),
+            radiusDp = 24f
+        )
         cancelBtn.setOnClickListener {
             running = false
             finish()
@@ -238,7 +248,7 @@ class GooglePhotosActivity : AppCompatActivity() {
             val name = sanitize(item.filename ?: (if (isVideo) "picked.mp4" else "picked.jpg"))
             val file = File(dir, name)
             GooglePhotosClient.downloadToFile(url, token, file)
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val uri = LocalFileProvider.getUriForFile(this, file)
             postUi {
                 running = false
                 setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_EXTRA_URI, uri.toString()))

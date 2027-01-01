@@ -3,19 +3,15 @@ package com.sbbey.motionphoto
 import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.util.TypedValue
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
-import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.color.DynamicColors
 
 /**
- * 统一的主题、动态取色、液态玻璃与系统状态栏/导航栏安全边距辅助工具。
+ * 统一的主题、动态取色、液态玻璃与系统状态栏/导航栏安全边距辅助工具（纯原生 SDK，无 AndroidX 依赖）。
  */
 object ThemeHelper {
 
@@ -30,9 +26,6 @@ object ThemeHelper {
             else -> R.style.AppThemeDynamic
         }
         activity.setTheme(themeId)
-        if (theme == "system" && DynamicColors.isDynamicColorAvailable()) {
-            DynamicColors.applyToActivityIfAvailable(activity)
-        }
     }
 
     fun applyEdgeToEdge(activity: Activity, rootView: View) {
@@ -41,50 +34,99 @@ object ThemeHelper {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             activity.window.attributes = lp
         }
-        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+        if (Build.VERSION.SDK_INT >= 30) {
+            activity.window.setDecorFitsSystemWindows(false)
+        } else {
+            @Suppress("DEPRECATION")
+            activity.window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                        View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        }
+
         val initLeft = rootView.paddingLeft
         val initTop = rootView.paddingTop
         val initRight = rootView.paddingRight
         val initBottom = rootView.paddingBottom
-        ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
+
+        rootView.setOnApplyWindowInsetsListener { v, insets ->
+            val left: Int
+            val top: Int
+            val right: Int
+            val bottom: Int
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                )
+                left = bars.left
+                top = bars.top
+                right = bars.right
+                bottom = bars.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                val sysL = insets.systemWindowInsetLeft
+                @Suppress("DEPRECATION")
+                val sysT = insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                val sysR = insets.systemWindowInsetRight
+                @Suppress("DEPRECATION")
+                val sysB = insets.systemWindowInsetBottom
+                if (Build.VERSION.SDK_INT >= 28) {
+                    val cutout = insets.displayCutout
+                    left = maxOf(sysL, cutout?.safeInsetLeft ?: 0)
+                    top = maxOf(sysT, cutout?.safeInsetTop ?: 0)
+                    right = maxOf(sysR, cutout?.safeInsetRight ?: 0)
+                    bottom = maxOf(sysB, cutout?.safeInsetBottom ?: 0)
+                } else {
+                    left = sysL
+                    top = sysT
+                    right = sysR
+                    bottom = sysB
+                }
+            }
             v.setPadding(
-                initLeft + bars.left,
-                initTop + bars.top,
-                initRight + bars.right,
-                initBottom + bars.bottom
+                initLeft + left,
+                initTop + top,
+                initRight + right,
+                initBottom + bottom
             )
             insets
         }
-        ViewCompat.requestApplyInsets(rootView)
+        rootView.requestApplyInsets()
     }
 
-    fun applyLiquidGlass(activity: Activity, cards: List<MaterialCardView>, enabled: Boolean) {
+    fun applyLiquidGlass(activity: Activity, cards: List<View>, enabled: Boolean) {
+        val density = activity.resources.displayMetrics.density
+        val radiusPx = 24f * density
         if (enabled) {
             val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                     Configuration.UI_MODE_NIGHT_YES
-            val surface = ContextCompat.getColor(
-                activity, if (dark) R.color.liquid_glass_surface_dark else R.color.liquid_glass_surface
+            val surface = activity.getColor(
+                if (dark) R.color.liquid_glass_surface_dark else R.color.liquid_glass_surface
             )
-            val stroke = ContextCompat.getColor(
-                activity, if (dark) R.color.liquid_glass_stroke_dark else R.color.liquid_glass_stroke
+            val stroke = activity.getColor(
+                if (dark) R.color.liquid_glass_stroke_dark else R.color.liquid_glass_stroke
             )
             val strokeWidth = activity.resources.getDimensionPixelSize(R.dimen.liquid_glass_stroke)
             for (card in cards) {
-                card.setCardBackgroundColor(surface)
-                card.strokeColor = stroke
-                card.strokeWidth = strokeWidth
+                card.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = radiusPx
+                    setColor(surface)
+                    setStroke(strokeWidth, stroke)
+                }
             }
         } else {
-            val surfaceColor = resolveThemeColor(activity, com.google.android.material.R.attr.colorSurface)
-            val outlineColor = resolveThemeColor(activity, com.google.android.material.R.attr.colorOutlineVariant)
-            val hairline = (1f * activity.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            val surfaceColor = resolveThemeColor(activity, R.attr.colorSurface)
+            val outlineColor = resolveThemeColor(activity, R.attr.colorOutlineVariant)
+            val hairline = (1f * density).toInt().coerceAtLeast(1)
             for (card in cards) {
-                card.setCardBackgroundColor(surfaceColor)
-                card.strokeColor = outlineColor
-                card.strokeWidth = hairline
+                card.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = radiusPx
+                    setColor(surfaceColor)
+                    setStroke(hairline, outlineColor)
+                }
             }
         }
     }
@@ -92,6 +134,6 @@ object ThemeHelper {
     fun resolveThemeColor(context: Context, attrRes: Int): Int {
         val tv = TypedValue()
         context.theme.resolveAttribute(attrRes, tv, true)
-        return if (tv.resourceId != 0) ContextCompat.getColor(context, tv.resourceId) else tv.data
+        return if (tv.resourceId != 0) context.getColor(tv.resourceId) else tv.data
     }
 }

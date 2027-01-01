@@ -76,7 +76,7 @@ OPPO 实况图片 = JPEG + 末尾追加 MP4，加上一组 XMP 元数据 + MPF�
 | `CoverTranscoder.kt` | HEIC/非 JPEG 方向自动摆正、Display P3 → sRGB 映射与 EXIF 迁移 |
 | `VideoRemuxer.kt` | QuickTime `.MOV` → 标准 MP4 无损重封装（保留旋转与音轨） |
 | `WorkspaceStorage.kt` | 流式工作区、SQL 精准 `.MOV` 配对、相册写入与缓存清理 |
-| `ThemeHelper.kt` / `MainViewModel.kt` | Material 3 主题、Material You 动态取色、安全边距与状态持久化 |
+| `ThemeHelper.kt` / `UiKit.kt` / `MainViewModel.kt` / `LocalFileProvider.kt` | 原生 Material 3 主题与 API 31+ 动态取色、安全边距、零依赖文件共享与状态持久化 |
 | `GoogleAuth.kt` / `GooglePhotosClient.kt` / `GooglePhotosActivity.kt` | Google Photos Picker API OAuth 2.0 PKCE 云端直连流式导入 |
 
 ---
@@ -94,6 +94,7 @@ OPPO 实况图片 = JPEG + 末尾追加 MP4，加上一组 XMP 元数据 + MPF�
 | v2.0.0 | 通用动态图大版本：全厂商支持 + iPhone `.MOV` 配对 + HEIC 转码 |
 | v2.1.0 | Fluent Design 设计语言（Windows 11 / WinUI） |
 | v2.2.0 | **全面重构与可靠性大版本**：修复 iPhone EXIF 大端/小端方向丢失、Display P3 偏色、HEIC 转码线程崩溃、MPF 偏移、三星 SEF / GainMap / `moov` 在尾部识别、设置页状态与凭据错位等多项漏洞；升级 **Material 3 Expressive × Meta** 胶囊超椭圆设计语言、缩略图预览、系统分享直达与多选；全流式低内存装配 + 缓存自动管理 + R8 Release 瘦身至 ~2.1 MB |
+| v2.2.1 | **极致体积优化（`< 0.15 MB`）**：移除 `AppCompat` / `Material Components` / `Lifecycle` / `Core-KTX` 等重型 UI 依赖，重构为纯原生 SDK Material 3 Expressive 控件、`LocalFileProvider`、`FlowRowLayout` 与 Android 12+ 原生 `system_accent1` 动态取色，启用 R8 Full Mode、语言资源裁剪（`zh` / `en`）与包瘦身，保留全部功能并将 Release APK 体积从 `2.1 MB` 极限压缩至 **`141 KB`**（约 `0.14 MB`） |
 
 ---
 

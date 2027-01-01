@@ -11,8 +11,9 @@ android {
         applicationId "com.sbbey.motionphoto"
         minSdk 26
         targetSdk 34
-        versionCode 9
-        versionName "2.2.0"
+        versionCode 10
+        versionName "2.2.1"
+        resourceConfigurations += ['zh', 'zh-rCN', 'en']
     }
 
     signingConfigs {
@@ -28,11 +29,29 @@ android {
         release {
             minifyEnabled true
             shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.release
         }
         debug {
             signingConfig signingConfigs.release
+        }
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    packaging {
+        resources {
+            excludes += [
+                'META-INF/*.version',
+                'META-INF/androidx/**',
+                'kotlin/**/*.kotlin_builtins',
+                'kotlin-tooling-metadata.json',
+                'DebugProbesKt.bin',
+                '**/*.proto'
+            ]
         }
     }
 
@@ -46,12 +65,7 @@ android {
 }
 
 dependencies {
-    implementation 'androidx.core:core-ktx:1.12.0'
-    implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'com.google.android.material:material:1.11.0'
-    implementation 'androidx.activity:activity-ktx:1.8.2'
     implementation 'androidx.exifinterface:exifinterface:1.3.7'
-    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.7.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20231013'
 }

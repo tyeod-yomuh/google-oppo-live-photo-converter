@@ -1,17 +1,15 @@
 package com.sbbey.motionphoto
 
-import android.app.Application
 import android.graphics.Bitmap
-import androidx.lifecycle.AndroidViewModel
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * 保存主页状态与单线程后台执行器：
- * 屏幕旋转或从设置页切换主题重建 Activity 时，已加载素材、缩略图、转换结果与日志不会丢失。
+ * 保存主页状态与单线程后台执行器（由 Activity.onRetainNonConfigurationInstance 持有）：
+ * 屏幕旋转或从设置页切换主题重建 Activity 时，已加载素材、缩略图、转换结果与日志不会丢失，零 AndroidX 体积开销。
  */
-class MainViewModel(application: Application) : AndroidViewModel(application) {
+class MainViewModel {
 
     enum class Mode { CONVERT, MERGE }
 
@@ -64,15 +62,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun appendLogLine(line: String) {
         if (logLines.isNotEmpty()) logLines.append('\n')
         logLines.append(line)
-        // 限制日志长度防止无限增长
         if (logLines.length > 8000) {
             val cut = logLines.indexOf('\n', logLines.length - 6000)
             if (cut > 0) logLines.delete(0, cut + 1)
         }
     }
 
-    override fun onCleared() {
-        super.onCleared()
+    fun clear() {
         executor.shutdownNow()
         coverPreview?.let { if (!it.isRecycled) it.recycle() }
         mergePhotoPreview?.let { if (!it.isRecycled) it.recycle() }

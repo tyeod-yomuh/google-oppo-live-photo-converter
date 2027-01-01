@@ -35,7 +35,7 @@
         android:textColor="?attr/colorOnSurfaceVariant"
         android:lineSpacingExtra="6dp" />
 
-    <com.google.android.material.button.MaterialButton
+    <Button
         android:id="@+id/gpRetry"
         style="@style/M3FilledPillButton"
         android:layout_width="match_parent"
@@ -45,7 +45,7 @@
         android:text="重试"
         android:visibility="gone" />
 
-    <com.google.android.material.button.MaterialButton
+    <Button
         android:id="@+id/gpCancel"
         style="@style/M3TonalPillButton"
         android:layout_width="match_parent"

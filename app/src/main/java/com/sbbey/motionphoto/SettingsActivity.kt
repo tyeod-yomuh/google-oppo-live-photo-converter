@@ -1,19 +1,19 @@
 package com.sbbey.motionphoto
 
+import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.chip.ChipGroup
-import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.textfield.TextInputEditText
 
-class SettingsActivity : AppCompatActivity() {
+class SettingsActivity : Activity() {
 
     companion object {
         const val PREFS = "settings"
@@ -40,39 +40,67 @@ class SettingsActivity : AppCompatActivity() {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val gPrefs = getSharedPreferences(GooglePhotosActivity.PREFS, Context.MODE_PRIVATE)
 
-        val switchLiquidGlass: MaterialSwitch = findViewById(R.id.switchLiquidGlass)
-        val switchAutoSave: MaterialSwitch = findViewById(R.id.switchAutoSave)
-        val switchHevcHint: MaterialSwitch = findViewById(R.id.switchHevcHint)
-        val themeGroup: ChipGroup = findViewById(R.id.themeGroup)
-        val importSourceGroup: ChipGroup = findViewById(R.id.importSourceGroup)
+        val switchLiquidGlass: Switch = findViewById(R.id.switchLiquidGlass)
+        val switchAutoSave: Switch = findViewById(R.id.switchAutoSave)
+        val switchHevcHint: Switch = findViewById(R.id.switchHevcHint)
         cacheSizeText = findViewById(R.id.cacheSizeText)
 
         switchLiquidGlass.isChecked = prefs.getBoolean(KEY_LIQUID_GLASS, false)
         switchAutoSave.isChecked = prefs.getBoolean(KEY_AUTO_SAVE, false)
         switchHevcHint.isChecked = prefs.getBoolean(KEY_HEVC_HINT, true)
 
-        val theme = prefs.getString(KEY_THEME, "system") ?: "system"
-        val themeChipId = when (theme) {
-            "blue" -> R.id.chipThemeBlue
-            "purple" -> R.id.chipThemePurple
-            "green" -> R.id.chipThemeGreen
-            "pink" -> R.id.chipThemePink
-            else -> R.id.chipThemeSystem
-        }
-        themeGroup.check(themeChipId)
+        val themeChips = listOf(
+            Triple("system", findViewById<TextView>(R.id.chipThemeSystem), getString(R.string.theme_system)),
+            Triple("blue", findViewById<TextView>(R.id.chipThemeBlue), getString(R.string.theme_blue)),
+            Triple("purple", findViewById<TextView>(R.id.chipThemePurple), getString(R.string.theme_purple)),
+            Triple("green", findViewById<TextView>(R.id.chipThemeGreen), getString(R.string.theme_green)),
+            Triple("pink", findViewById<TextView>(R.id.chipThemePink), getString(R.string.theme_pink))
+        )
 
-        val importSource = prefs.getString(KEY_IMPORT_SOURCE, "auto") ?: "auto"
-        val importChipId = when (importSource) {
-            "picker" -> R.id.chipImportPicker
-            "files" -> R.id.chipImportFiles
-            else -> R.id.chipImportAuto
+        fun renderThemeChips(selectedKey: String) {
+            for ((key, tv, label) in themeChips) {
+                UiKit.styleFilterChip(tv, key == selectedKey, label)
+            }
         }
-        importSourceGroup.check(importChipId)
+        renderThemeChips(prefs.getString(KEY_THEME, "system") ?: "system")
 
-        val cards = listOf(
-            findViewById<MaterialCardView>(R.id.cardAppearance),
-            findViewById<MaterialCardView>(R.id.cardBehavior),
-            findViewById<MaterialCardView>(R.id.cardGoogle)
+        for ((key, tv, _) in themeChips) {
+            tv.setOnClickListener {
+                if (key != (prefs.getString(KEY_THEME, "system") ?: "system")) {
+                    prefs.edit().putString(KEY_THEME, key).apply()
+                    markChanged()
+                    recreate()
+                }
+            }
+        }
+
+        val importChips = listOf(
+            Triple("auto", findViewById<TextView>(R.id.chipImportAuto), getString(R.string.import_auto)),
+            Triple("picker", findViewById<TextView>(R.id.chipImportPicker), getString(R.string.import_picker)),
+            Triple("files", findViewById<TextView>(R.id.chipImportFiles), getString(R.string.import_files))
+        )
+
+        fun renderImportChips(selectedMode: String) {
+            for ((mode, tv, label) in importChips) {
+                UiKit.styleFilterChip(tv, mode == selectedMode, label)
+            }
+        }
+        renderImportChips(prefs.getString(KEY_IMPORT_SOURCE, "auto") ?: "auto")
+
+        for ((mode, tv, _) in importChips) {
+            tv.setOnClickListener {
+                if (mode != (prefs.getString(KEY_IMPORT_SOURCE, "auto") ?: "auto")) {
+                    prefs.edit().putString(KEY_IMPORT_SOURCE, mode).apply()
+                    markChanged()
+                    renderImportChips(mode)
+                }
+            }
+        }
+
+        val cards = listOf<View>(
+            findViewById(R.id.cardAppearance),
+            findViewById(R.id.cardBehavior),
+            findViewById(R.id.cardGoogle)
         )
         ThemeHelper.applyLiquidGlass(this, cards, switchLiquidGlass.isChecked)
 
@@ -89,36 +117,15 @@ class SettingsActivity : AppCompatActivity() {
             prefs.edit().putBoolean(KEY_HEVC_HINT, checked).apply()
             markChanged()
         }
-        themeGroup.setOnCheckedStateChangeListener { _, checkedIds ->
-            if (checkedIds.isNotEmpty()) {
-                val id = checkedIds[0]
-                val name = when (id) {
-                    R.id.chipThemeBlue -> "blue"
-                    R.id.chipThemePurple -> "purple"
-                    R.id.chipThemeGreen -> "green"
-                    R.id.chipThemePink -> "pink"
-                    else -> "system"
-                }
-                if (name != prefs.getString(KEY_THEME, "system")) {
-                    prefs.edit().putString(KEY_THEME, name).apply()
-                    markChanged()
-                    recreate()
-                }
-            }
-        }
-        importSourceGroup.setOnCheckedStateChangeListener { _, checkedIds ->
-            if (checkedIds.isNotEmpty()) {
-                val mode = when (checkedIds[0]) {
-                    R.id.chipImportPicker -> "picker"
-                    R.id.chipImportFiles -> "files"
-                    else -> "auto"
-                }
-                prefs.edit().putString(KEY_IMPORT_SOURCE, mode).apply()
-                markChanged()
-            }
-        }
 
-        findViewById<MaterialButton>(R.id.btnClearCache).setOnClickListener {
+        val btnClearCache: Button = findViewById(R.id.btnClearCache)
+        UiKit.stylePillButton(
+            btnClearCache,
+            ThemeHelper.resolveThemeColor(this, R.attr.colorSecondaryContainer),
+            ThemeHelper.resolveThemeColor(this, R.attr.colorOnSecondaryContainer),
+            radiusDp = 20f
+        )
+        btnClearCache.setOnClickListener {
             Thread {
                 val freed = WorkspaceStorage.clearAllCaches(applicationContext)
                 runOnUiThread {
@@ -135,12 +142,12 @@ class SettingsActivity : AppCompatActivity() {
         }
         refreshCacheSize()
 
-        findViewById<MaterialButton>(R.id.btnBack).setOnClickListener { finish() }
+        findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
 
-        // Google 相册凭据（正确存入 GooglePhotosActivity.PREFS！）
-        val inputClientId = findViewById<TextInputEditText>(R.id.inputClientId)
-        val inputClientSecret = findViewById<TextInputEditText>(R.id.inputClientSecret)
-        val inputApiKey = findViewById<TextInputEditText>(R.id.inputApiKey)
+        val inputClientId = findViewById<EditText>(R.id.inputClientId)
+        val inputClientSecret = findViewById<EditText>(R.id.inputClientSecret)
+        val inputApiKey = findViewById<EditText>(R.id.inputApiKey)
+
         // 兼容旧版误写入 settings prefs 的迁移
         val existingId = gPrefs.getString(GooglePhotosActivity.KEY_CLIENT_ID, "")
             ?.ifBlank { prefs.getString(GooglePhotosActivity.KEY_CLIENT_ID, "") ?: "" } ?: ""
@@ -160,7 +167,7 @@ class SettingsActivity : AppCompatActivity() {
         inputClientSecret.setText(existingSecret)
         inputApiKey.setText(existingApiKey)
 
-        fun saveGPhotos(edit: TextInputEditText, key: String) {
+        fun saveGPhotos(edit: EditText, key: String) {
             edit.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}

@@ -5,160 +5,80 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.view.View
+import android.widget.Button
+import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import androidx.core.widget.NestedScrollView
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.chip.Chip
-import com.google.android.material.progressindicator.LinearProgressIndicator
 import java.io.File
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
 
-    private val vm: MainViewModel by viewModels()
+    private lateinit var vm: MainViewModel
 
-    private lateinit var scrollView: NestedScrollView
+    private lateinit var scrollView: ScrollView
     private lateinit var rootContainer: View
     private lateinit var logView: TextView
-    private lateinit var progress: LinearProgressIndicator
-    private lateinit var formatChip: Chip
+    private lateinit var progress: ProgressBar
+    private lateinit var formatChip: TextView
     private lateinit var fileInfo: TextView
     private lateinit var fileDetail: TextView
-    private lateinit var previewThumbCard: MaterialCardView
+    private lateinit var previewThumbCard: View
     private lateinit var previewThumb: ImageView
     private lateinit var pairHelperRow: View
-    private lateinit var btnPickPairVideo: MaterialButton
-    private lateinit var btnGrantVideoPerm: MaterialButton
+    private lateinit var btnPickPairVideo: Button
+    private lateinit var btnGrantVideoPerm: Button
 
-    private lateinit var btnPick: MaterialButton
-    private lateinit var btnPickFiles: MaterialButton
-    private lateinit var btnPickGoogleApi: MaterialButton
-    private lateinit var btnToOppo: MaterialButton
-    private lateinit var btnToGoogle: MaterialButton
-    private lateinit var btnShare: MaterialButton
-    private lateinit var btnSave: MaterialButton
-    private lateinit var toggleMode: MaterialButtonToggleGroup
+    private lateinit var btnModeConvert: Button
+    private lateinit var btnModeMerge: Button
+    private lateinit var btnPick: Button
+    private lateinit var btnPickFiles: Button
+    private lateinit var btnPickGoogleApi: Button
+    private lateinit var btnToOppo: Button
+    private lateinit var btnToGoogle: Button
+    private lateinit var btnShare: Button
+    private lateinit var btnSave: Button
     private lateinit var convertSection: View
     private lateinit var mergeSection: View
-    private lateinit var btnMerge: MaterialButton
-    private lateinit var btnPickPhoto: MaterialButton
-    private lateinit var btnPickVideo: MaterialButton
+    private lateinit var btnMerge: Button
+    private lateinit var btnPickPhoto: Button
+    private lateinit var btnPickVideo: Button
     private lateinit var photoInfo: TextView
     private lateinit var videoInfo: TextView
-    private lateinit var mergeThumbCard: MaterialCardView
+    private lateinit var mergeThumbCard: View
     private lateinit var mergeThumb: ImageView
+
+    private var pendingLegacySaveFile: File? = null
 
     companion object {
         const val GOOGLE_PHOTOS_PACKAGE = "com.google.android.apps.photos"
-    }
-
-    private val settingsLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            recreate()
-        } else {
-            updateGoogleApiVisibility()
-        }
-    }
-
-    private val googlePhotosAppLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            res.data?.data?.let { uri ->
-                log("已从 Google 相册选择图片")
-                importConvertSingle(uri)
-            }
-        }
-    }
-
-    private val googlePhotosApiLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            val uriStr = res.data?.getStringExtra(GooglePhotosActivity.RESULT_EXTRA_URI) ?: return@registerForActivityResult
-            importConvertSingle(Uri.parse(uriStr))
-        }
-    }
-
-    private val pickMotionLauncher = registerForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) importConvertSingle(uri) else log("已取消选择")
-    }
-
-    private val pickFilesLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        if (uris.isEmpty()) {
-            log("已取消选择")
-            return@registerForActivityResult
-        }
-        importMultipleUris(uris)
-    }
-
-    private val pickPairVideoLauncher = registerForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) loadPairVideoUri(uri) else log("已取消选择配对视频")
-    }
-
-    private val pickPhotoLauncher = registerForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) loadMergePhoto(uri) else log("已取消选择照片")
-    }
-
-    private val pickVideoLauncher = registerForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) loadMergeVideo(uri) else log("已取消选择视频")
-    }
-
-    private val requestVideoPermLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            log("已获得视频读取权限，正在重新查找同名 .MOV…")
-            retryAutoPairMov()
-        } else {
-            log("未授予视频读取权限，可点击「补选配对视频」手动选择 .MOV")
-        }
-    }
-
-    private var pendingLegacySaveFile: File? = null
-    private val requestWritePermLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        val f = pendingLegacySaveFile ?: return@registerForActivityResult
-        pendingLegacySaveFile = null
-        if (granted) {
-            performGallerySave(f, isAuto = false)
-        } else {
-            toast("未授权公共相册写入权限，将保存到应用相册目录")
-            performGallerySave(f, isAuto = false)
-        }
+        private const val REQ_SETTINGS = 101
+        private const val REQ_GOOGLE_APP = 102
+        private const val REQ_GOOGLE_API = 103
+        private const val REQ_PICK_MOTION = 104
+        private const val REQ_PICK_FILES = 105
+        private const val REQ_PICK_PAIR_VIDEO = 106
+        private const val REQ_PICK_MERGE_PHOTO = 107
+        private const val REQ_PICK_MERGE_VIDEO = 108
+        private const val PERM_READ_VIDEO = 201
+        private const val PERM_WRITE_STORAGE = 202
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeHelper.applyTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+
+        @Suppress("DEPRECATION")
+        vm = (lastNonConfigurationInstance as? MainViewModel) ?: MainViewModel()
 
         scrollView = findViewById(R.id.scrollView)
         rootContainer = findViewById(R.id.rootContainer)
@@ -175,6 +95,8 @@ class MainActivity : AppCompatActivity() {
         btnPickPairVideo = findViewById(R.id.btnPickPairVideo)
         btnGrantVideoPerm = findViewById(R.id.btnGrantVideoPerm)
 
+        btnModeConvert = findViewById(R.id.btnModeConvert)
+        btnModeMerge = findViewById(R.id.btnModeMerge)
         btnPick = findViewById(R.id.btnPick)
         btnPickFiles = findViewById(R.id.btnPickFiles)
         btnPickGoogleApi = findViewById(R.id.btnPickGoogleApi)
@@ -182,7 +104,6 @@ class MainActivity : AppCompatActivity() {
         btnToGoogle = findViewById(R.id.btnToGoogle)
         btnShare = findViewById(R.id.btnShare)
         btnSave = findViewById(R.id.btnSave)
-        toggleMode = findViewById(R.id.toggleMode)
         convertSection = findViewById(R.id.convertSection)
         mergeSection = findViewById(R.id.mergeSection)
         btnMerge = findViewById(R.id.btnMerge)
@@ -192,9 +113,14 @@ class MainActivity : AppCompatActivity() {
         videoInfo = findViewById(R.id.videoInfo)
         mergeThumbCard = findViewById(R.id.mergeThumbCard)
         mergeThumb = findViewById(R.id.mergeThumb)
+        previewThumbCard.clipToOutline = true
+        mergeThumbCard.clipToOutline = true
 
-        findViewById<MaterialButton>(R.id.btnSettings).setOnClickListener {
-            settingsLauncher.launch(Intent(this, SettingsActivity::class.java))
+        applyStaticButtonStyles()
+
+        findViewById<ImageButton>(R.id.btnSettings).setOnClickListener {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(this, SettingsActivity::class.java), REQ_SETTINGS)
         }
 
         ThemeHelper.applyLiquidGlass(
@@ -207,30 +133,33 @@ class MainActivity : AppCompatActivity() {
             liquidGlassEnabled()
         )
 
-        toggleMode.check(if (vm.mode == MainViewModel.Mode.MERGE) R.id.btnModeMerge else R.id.btnModeConvert)
-        toggleMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            vm.mode = if (checkedId == R.id.btnModeMerge) MainViewModel.Mode.MERGE else MainViewModel.Mode.CONVERT
-            renderState()
+        btnModeConvert.setOnClickListener {
+            if (vm.mode != MainViewModel.Mode.CONVERT) {
+                vm.mode = MainViewModel.Mode.CONVERT
+                renderState()
+            }
+        }
+        btnModeMerge.setOnClickListener {
+            if (vm.mode != MainViewModel.Mode.MERGE) {
+                vm.mode = MainViewModel.Mode.MERGE
+                renderState()
+            }
         }
 
         btnPick.setOnClickListener {
             if (!vm.busy) launchSmartImport()
         }
         btnPickFiles.setOnClickListener {
-            if (!vm.busy) {
-                pickFilesLauncher.launch(arrayOf("image/*", "video/*"))
-            }
+            if (!vm.busy) launchMultiFilePicker()
         }
         btnPickGoogleApi.setOnClickListener {
             if (!vm.busy) {
-                googlePhotosApiLauncher.launch(Intent(this, GooglePhotosActivity::class.java))
+                @Suppress("DEPRECATION")
+                startActivityForResult(Intent(this, GooglePhotosActivity::class.java), REQ_GOOGLE_API)
             }
         }
         btnPickPairVideo.setOnClickListener {
-            if (!vm.busy) {
-                pickPairVideoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-            }
+            if (!vm.busy) launchMediaPicker("video/*", REQ_PICK_PAIR_VIDEO)
         }
         btnGrantVideoPerm.setOnClickListener {
             if (!vm.busy) {
@@ -239,15 +168,15 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     Manifest.permission.READ_EXTERNAL_STORAGE
                 }
-                requestVideoPermLauncher.launch(perm)
+                requestPermissions(arrayOf(perm), PERM_READ_VIDEO)
             }
         }
 
         btnPickPhoto.setOnClickListener {
-            if (!vm.busy) pickPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            if (!vm.busy) launchMediaPicker("image/*", REQ_PICK_MERGE_PHOTO)
         }
         btnPickVideo.setOnClickListener {
-            if (!vm.busy) pickVideoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+            if (!vm.busy) launchMediaPicker("video/*", REQ_PICK_MERGE_VIDEO)
         }
 
         btnToOppo.setOnClickListener { if (!vm.busy) convert(toOppo = true) }
@@ -260,7 +189,7 @@ class MainActivity : AppCompatActivity() {
                 toast("临时输出文件已清理，请重新转换")
                 return@setOnClickListener
             }
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+            val uri = LocalFileProvider.getUriForFile(this, f)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/jpeg"
                 putExtra(Intent.EXTRA_STREAM, uri)
@@ -294,6 +223,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    override fun onRetainNonConfigurationInstance(): Any = vm
+
+    override fun onDestroy() {
+        if (!isChangingConfigurations) {
+            vm.clear()
+        }
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -304,6 +243,141 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         updateGoogleApiVisibility()
         refreshButtons()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        when (requestCode) {
+            REQ_SETTINGS -> {
+                if (resultCode == RESULT_OK) recreate() else updateGoogleApiVisibility()
+            }
+            REQ_GOOGLE_APP -> {
+                if (resultCode == RESULT_OK) {
+                    data?.data?.let { uri ->
+                        log("已从 Google 相册选择图片")
+                        importConvertSingle(uri)
+                    }
+                }
+            }
+            REQ_GOOGLE_API -> {
+                if (resultCode == RESULT_OK) {
+                    val uriStr = data?.getStringExtra(GooglePhotosActivity.RESULT_EXTRA_URI) ?: return
+                    importConvertSingle(Uri.parse(uriStr))
+                }
+            }
+            REQ_PICK_MOTION -> {
+                val uri = if (resultCode == RESULT_OK) data?.data else null
+                if (uri != null) importConvertSingle(uri) else log("已取消选择")
+            }
+            REQ_PICK_FILES -> {
+                if (resultCode != RESULT_OK || data == null) {
+                    log("已取消选择")
+                    return
+                }
+                val uris = extractUris(data)
+                if (uris.isEmpty()) log("已取消选择") else importMultipleUris(uris)
+            }
+            REQ_PICK_PAIR_VIDEO -> {
+                val uri = if (resultCode == RESULT_OK) data?.data else null
+                if (uri != null) loadPairVideoUri(uri) else log("已取消选择配对视频")
+            }
+            REQ_PICK_MERGE_PHOTO -> {
+                val uri = if (resultCode == RESULT_OK) data?.data else null
+                if (uri != null) loadMergePhoto(uri) else log("已取消选择照片")
+            }
+            REQ_PICK_MERGE_VIDEO -> {
+                val uri = if (resultCode == RESULT_OK) data?.data else null
+                if (uri != null) loadMergeVideo(uri) else log("已取消选择视频")
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            PERM_READ_VIDEO -> {
+                if (granted) {
+                    log("已获得视频读取权限，正在重新查找同名 .MOV…")
+                    retryAutoPairMov()
+                } else {
+                    log("未授予视频读取权限，可点击「补选配对视频」手动选择 .MOV")
+                }
+            }
+            PERM_WRITE_STORAGE -> {
+                val f = pendingLegacySaveFile ?: return
+                pendingLegacySaveFile = null
+                if (!granted) {
+                    toast("未授权公共相册写入权限，将保存到应用相册目录")
+                }
+                performGallerySave(f, isAuto = false)
+            }
+        }
+    }
+
+    private fun extractUris(data: Intent): List<Uri> {
+        val list = ArrayList<Uri>()
+        data.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i).uri?.let { list.add(it) }
+            }
+        }
+        if (list.isEmpty()) {
+            data.data?.let { list.add(it) }
+        }
+        return list
+    }
+
+    private fun launchMediaPicker(mimeType: String, requestCode: Int) {
+        val intent = if (Build.VERSION.SDK_INT >= 33) {
+            Intent(MediaStore.ACTION_PICK_IMAGES).apply { type = mimeType }.takeIf {
+                it.resolveActivity(packageManager) != null
+            } ?: Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = mimeType
+            }
+        } else {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = mimeType
+            }
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, requestCode)
+    }
+
+    private fun launchMultiFilePicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQ_PICK_FILES)
+    }
+
+    private fun applyStaticButtonStyles() {
+        val primary = ThemeHelper.resolveThemeColor(this, R.attr.colorPrimary)
+        val onPrimary = ThemeHelper.resolveThemeColor(this, R.attr.colorOnPrimary)
+        val secCont = ThemeHelper.resolveThemeColor(this, R.attr.colorSecondaryContainer)
+        val onSecCont = ThemeHelper.resolveThemeColor(this, R.attr.colorOnSecondaryContainer)
+
+        UiKit.stylePillButton(btnPick, primary, onPrimary, R.drawable.ic_pick, 20, 28f, "导入照片 / 动态图")
+        UiKit.stylePillButton(btnPickFiles, secCont, onSecCont, radiusDp = 24f)
+        UiKit.stylePillButton(btnPickGoogleApi, secCont, onSecCont, radiusDp = 24f)
+        UiKit.stylePillButton(btnPickPairVideo, secCont, onSecCont, radiusDp = 24f)
+        UiKit.stylePillButton(btnGrantVideoPerm, secCont, onSecCont, radiusDp = 24f)
+        UiKit.stylePillButton(btnPickPhoto, secCont, onSecCont, R.drawable.ic_pick, 18, 24f, "选择照片封面")
+        UiKit.stylePillButton(btnPickVideo, secCont, onSecCont, R.drawable.ic_video, 18, 24f, "选择视频")
+        UiKit.stylePillButton(btnMerge, primary, onPrimary, R.drawable.ic_combine, 20, 28f, "合成 OPPO Live2 实况图")
+        UiKit.stylePillButton(btnShare, secCont, onSecCont, R.drawable.ic_share, 16, 20f, "分享")
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
@@ -318,7 +392,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (uri != null) {
                     vm.mode = MainViewModel.Mode.CONVERT
-                    toggleMode.check(R.id.btnModeConvert)
                     log("已通过分享接收图片")
                     importConvertSingle(uri)
                 }
@@ -332,7 +405,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (!uris.isNullOrEmpty()) {
                     vm.mode = MainViewModel.Mode.CONVERT
-                    toggleMode.check(R.id.btnModeConvert)
                     log("已通过分享接收 ${uris.size} 个文件")
                     importMultipleUris(uris)
                 }
@@ -365,12 +437,12 @@ class MainActivity : AppCompatActivity() {
     private fun launchSmartImport() {
         when (importSourcePref()) {
             "files" -> {
-                pickFilesLauncher.launch(arrayOf("image/*", "video/*"))
+                launchMultiFilePicker()
                 return
             }
             "picker" -> {
                 log("正在打开系统相册…")
-                pickMotionLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                launchMediaPicker("image/*", REQ_PICK_MOTION)
                 return
             }
         }
@@ -381,17 +453,17 @@ class MainActivity : AppCompatActivity() {
         if (intent.resolveActivity(packageManager) != null) {
             log("正在打开 Google 相册…")
             try {
-                googlePhotosAppLauncher.launch(intent)
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, REQ_GOOGLE_APP)
                 return
             } catch (_: Exception) {
                 // 回退系统照片选择器
             }
         }
         log("正在打开系统相册…")
-        pickMotionLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        launchMediaPicker("image/*", REQ_PICK_MOTION)
     }
 
-    /** 导入单个动态图/照片（全程流式落盘 + 后台解析，不阻塞主线程，不炸内存）。 */
     private fun importConvertSingle(uri: Uri) {
         setBusy(true)
         vm.pairVideoFile = null
@@ -415,7 +487,6 @@ class MainActivity : AppCompatActivity() {
             var foundPairCodec: String? = null
             var foundPairDur = 0L
 
-            // 若无内嵌视频且具备读取权限，自动在后台按同名查找 iPhone .MOV 配对视频
             if (parsed.videoStart <= 0L && WorkspaceStorage.hasMediaVideoPermission(applicationContext)) {
                 val base = name.substringBeforeLast('.', name)
                 val movUri = WorkspaceStorage.findPairingMovUri(applicationContext, base)
@@ -473,7 +544,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 支持同时选入 2 个文件（如 iPhone HEIC + MOV）直接配对。 */
     private fun importMultipleUris(uris: List<Uri>) {
         if (uris.size == 1) {
             importConvertSingle(uris[0])
@@ -801,12 +871,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun saveOutputWithPermissionCheck(file: File, isAuto: Boolean = false) {
         if (Build.VERSION.SDK_INT < 29) {
-            val hasWrite = ContextCompat.checkSelfPermission(
-                this, Manifest.permission.WRITE_EXTERNAL_STORAGE
+            val hasWrite = checkSelfPermission(
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
             ) == PackageManager.PERMISSION_GRANTED
             if (!hasWrite && !isAuto) {
                 pendingLegacySaveFile = file
-                requestWritePermLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), PERM_WRITE_STORAGE)
                 return
             }
         }
@@ -835,6 +905,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderState() {
         val mergeMode = vm.mode == MainViewModel.Mode.MERGE
+        updateModeToggleUi(mergeMode)
         convertSection.visibility = if (mergeMode) View.GONE else View.VISIBLE
         mergeSection.visibility = if (mergeMode) View.VISIBLE else View.GONE
         btnToOppo.visibility = if (mergeMode) View.GONE else View.VISIBLE
@@ -844,7 +915,6 @@ class MainActivity : AppCompatActivity() {
         progress.visibility = if (vm.busy) View.VISIBLE else View.GONE
         updateGoogleApiVisibility()
 
-        // 渲染模式 1 预览与标签
         val p = vm.parseResult
         if (p == null) {
             previewThumbCard.visibility = View.GONE
@@ -897,7 +967,6 @@ class MainActivity : AppCompatActivity() {
                 if (needVideo && !WorkspaceStorage.hasMediaVideoPermission(this)) View.VISIBLE else View.GONE
         }
 
-        // 渲染模式 2 信息
         val mp = vm.mergePhotoPreview
         if (mp != null && !mp.isRecycled) {
             mergeThumb.setImageBitmap(mp)
@@ -922,41 +991,66 @@ class MainActivity : AppCompatActivity() {
             "尚未选择视频"
         }
 
-        btnSave.text = if (vm.savedGalleryUri != null) "已保存到相册 ✓" else "保存到相册"
+        val secCont = ThemeHelper.resolveThemeColor(this, R.attr.colorSecondaryContainer)
+        val onSecCont = ThemeHelper.resolveThemeColor(this, R.attr.colorOnSecondaryContainer)
+        val saveLabel = if (vm.savedGalleryUri != null) "已保存到相册 ✓" else "保存到相册"
+        UiKit.stylePillButton(btnSave, secCont, onSecCont, R.drawable.ic_save, 16, 20f, saveLabel)
+
         logView.text = vm.logLines.toString()
         scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
 
         val preferGoogle = p?.format == MotionPhotoParser.Format.OPPO && vm.pairVideoFile == null
-        styleActionButton(btnToOppo, filled = !preferGoogle)
-        styleActionButton(btnToGoogle, filled = preferGoogle)
+        styleActionButton(btnToOppo, filled = !preferGoogle, R.drawable.ic_oppo, "转为 OPPO Live2 实况图")
+        styleActionButton(btnToGoogle, filled = preferGoogle, R.drawable.ic_google, "反向转为 Google 动态图")
 
         refreshButtons()
     }
 
-    private fun styleActionButton(btn: MaterialButton, filled: Boolean) {
+    private fun updateModeToggleUi(mergeMode: Boolean) {
+        val activeBg = ThemeHelper.resolveThemeColor(this, R.attr.colorPrimaryContainer)
+        val activeFg = ThemeHelper.resolveThemeColor(this, R.attr.colorOnPrimaryContainer)
+        val inactiveFg = ThemeHelper.resolveThemeColor(this, R.attr.colorOnSurfaceVariant)
+        UiKit.stylePillButton(
+            btnModeConvert,
+            if (!mergeMode) activeBg else Color.TRANSPARENT,
+            if (!mergeMode) activeFg else inactiveFg,
+            radiusDp = 20f,
+            labelOverride = "动态图转换"
+        )
+        UiKit.stylePillButton(
+            btnModeMerge,
+            if (mergeMode) activeBg else Color.TRANSPARENT,
+            if (mergeMode) activeFg else inactiveFg,
+            radiusDp = 20f,
+            labelOverride = "照片+视频合成"
+        )
+    }
+
+    private fun styleActionButton(btn: Button, filled: Boolean, iconRes: Int, label: String) {
         val bg = ThemeHelper.resolveThemeColor(
             this,
-            if (filled) com.google.android.material.R.attr.colorPrimary else com.google.android.material.R.attr.colorSecondaryContainer
+            if (filled) R.attr.colorPrimary else R.attr.colorSecondaryContainer
         )
         val fg = ThemeHelper.resolveThemeColor(
             this,
-            if (filled) com.google.android.material.R.attr.colorOnPrimary else com.google.android.material.R.attr.colorOnSecondaryContainer
+            if (filled) R.attr.colorOnPrimary else R.attr.colorOnSecondaryContainer
         )
-        btn.backgroundTintList = ColorStateList.valueOf(bg)
-        btn.setTextColor(fg)
-        btn.iconTint = ColorStateList.valueOf(fg)
+        UiKit.stylePillButton(btn, bg, fg, iconRes, if (filled) 20 else 18, if (filled) 28f else 24f, label)
     }
 
     private fun styleChip(label: String, isError: Boolean, isHighlight: Boolean, isTertiary: Boolean) {
-        formatChip.text = label
         val (bgAttr, fgAttr) = when {
-            isError -> com.google.android.material.R.attr.colorErrorContainer to com.google.android.material.R.attr.colorOnErrorContainer
-            isTertiary -> com.google.android.material.R.attr.colorTertiaryContainer to com.google.android.material.R.attr.colorOnTertiaryContainer
-            isHighlight -> com.google.android.material.R.attr.colorPrimaryContainer to com.google.android.material.R.attr.colorOnPrimaryContainer
-            else -> com.google.android.material.R.attr.colorSecondaryContainer to com.google.android.material.R.attr.colorOnSecondaryContainer
+            isError -> R.attr.colorErrorContainer to R.attr.colorOnErrorContainer
+            isTertiary -> R.attr.colorTertiaryContainer to R.attr.colorOnTertiaryContainer
+            isHighlight -> R.attr.colorPrimaryContainer to R.attr.colorOnPrimaryContainer
+            else -> R.attr.colorSecondaryContainer to R.attr.colorOnSecondaryContainer
         }
-        formatChip.chipBackgroundColor = ColorStateList.valueOf(ThemeHelper.resolveThemeColor(this, bgAttr))
-        formatChip.setTextColor(ThemeHelper.resolveThemeColor(this, fgAttr))
+        UiKit.styleStatusChip(
+            formatChip,
+            label,
+            ThemeHelper.resolveThemeColor(this, bgAttr),
+            ThemeHelper.resolveThemeColor(this, fgAttr)
+        )
     }
 
     private fun setBusy(b: Boolean) {
