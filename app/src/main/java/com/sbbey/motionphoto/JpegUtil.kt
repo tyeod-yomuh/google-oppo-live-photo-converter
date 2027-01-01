@@ -97,7 +97,8 @@ object JpegUtil {
             bytes[6] != 'y'.code.toByte() || bytes[7] != 'p'.code.toByte()
         ) return false
         val brand = String(bytes, 8, 4, Charsets.US_ASCII)
-        return brand in setOf("heic", "heix", "hevc", "hevx", "mif1", "msf1", "avif", "avis")
+        return brand == "heic" || brand == "heix" || brand == "hevc" || brand == "hevx" ||
+            brand == "mif1" || brand == "msf1" || brand == "avif" || brand == "avis"
     }
 
     /**
@@ -184,13 +185,21 @@ object JpegUtil {
      * @param exifTransformer 如果保留 EXIF 且检测到 EXIF 段，则对其做原位/追加式转换（仅作用于首个 EXIF 段）
      * @param fallbackExifIfMissing 如果输入完全没有 EXIF 且提供了兜底 EXIF 段，则插入该 EXIF 段
      */
+    fun interface ExifTransformer {
+        fun transform(seg: ByteArray): ByteArray
+    }
+
+    fun interface ExifFallback {
+        fun build(): ByteArray
+    }
+
     fun rewriteMetadata(
         jpeg: ByteArray,
         stripExif: Boolean = false,
         stripXmp: Boolean = true,
         stripMpf: Boolean = true,
-        exifTransformer: ((ByteArray) -> ByteArray)? = null,
-        fallbackExifIfMissing: (() -> ByteArray)? = null
+        exifTransformer: ExifTransformer? = null,
+        fallbackExifIfMissing: ExifFallback? = null
     ): ByteArray {
         if (!isJpeg(jpeg)) throw IllegalArgumentException("不是 JPEG：缺少 SOI 标记")
         val jpegEnd = findJpegEnd(jpeg).let { if (it > 0) it else jpeg.size }
@@ -209,7 +218,7 @@ object JpegUtil {
                     marker == 0xDB || marker == 0xC4
             if (marker == 0xDA || marker == 0xD9 || isSofOrTable) {
                 if (!seenExif && !stripExif && fallbackExifIfMissing != null) {
-                    out.write(fallbackExifIfMissing())
+                    out.write(fallbackExifIfMissing.build())
                     seenExif = true
                 }
                 if (marker == 0xDA || marker == 0xD9) {
@@ -236,7 +245,7 @@ object JpegUtil {
                         startsWithAt(jpeg, bodyOff, bodyLen, EXIF_HEADER) -> {
                             if (!stripExif && !seenExif) {
                                 val rawSeg = jpeg.copyOfRange(i, i + 2 + segLen)
-                                val patched = exifTransformer?.invoke(rawSeg) ?: rawSeg
+                                val patched = exifTransformer?.transform(rawSeg) ?: rawSeg
                                 out.write(patched)
                                 seenExif = true
                             }
@@ -261,7 +270,7 @@ object JpegUtil {
         }
 
         if (!scanReached && !seenExif && !stripExif && fallbackExifIfMissing != null) {
-            out.write(fallbackExifIfMissing())
+            out.write(fallbackExifIfMissing.build())
         }
         return out.toByteArray()
     }
@@ -362,5 +371,39 @@ object JpegUtil {
             total += r
         }
         return total
+    }
+
+    fun parseLongOrNull(s: String?): Long? {
+        if (s.isNullOrEmpty()) return null
+        return try {
+            java.lang.Long.parseLong(s)
+        } catch (_: NumberFormatException) {
+            null
+        }
+    }
+
+    fun isBlankStr(s: String?): Boolean {
+        if (s == null) return true
+        for (i in 0 until s.length) {
+            if (!Character.isWhitespace(s[i])) return false
+        }
+        return true
+    }
+
+    fun trimStr(s: String?): String {
+        if (s == null) return ""
+        var start = 0
+        var end = s.length
+        while (start < end && Character.isWhitespace(s[start])) start++
+        while (end > start && Character.isWhitespace(s[end - 1])) end--
+        return if (start == 0 && end == s.length) s else s.substring(start, end)
+    }
+
+    fun clip(s: String, max: Int): String = if (s.length <= max) s else s.substring(0, max)
+
+    fun stem(name: String, fallback: String = name): String {
+        val dot = name.lastIndexOf(".")
+        val base = if (dot >= 0) name.substring(0, dot) else name
+        return if (isBlankStr(base)) fallback else base
     }
 }

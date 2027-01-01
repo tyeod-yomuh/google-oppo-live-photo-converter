@@ -6,8 +6,10 @@ import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.os.Build
-import androidx.exifinterface.media.ExifInterface
+import android.media.ExifInterface
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import kotlin.math.max
@@ -30,19 +32,19 @@ object CoverTranscoder {
         ExifInterface.TAG_DATETIME,
         ExifInterface.TAG_DATETIME_ORIGINAL,
         ExifInterface.TAG_DATETIME_DIGITIZED,
-        ExifInterface.TAG_OFFSET_TIME,
-        ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
-        ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
+        "OffsetTime",
+        "OffsetTimeOriginal",
+        "OffsetTimeDigitized",
         ExifInterface.TAG_SUBSEC_TIME,
         ExifInterface.TAG_SUBSEC_TIME_ORIGINAL,
         ExifInterface.TAG_SUBSEC_TIME_DIGITIZED,
-        ExifInterface.TAG_LENS_MAKE,
-        ExifInterface.TAG_LENS_MODEL,
+        "LensMake",
+        "LensModel",
         ExifInterface.TAG_EXPOSURE_TIME,
         ExifInterface.TAG_F_NUMBER,
-        ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+        "PhotographicSensitivity",
         ExifInterface.TAG_FOCAL_LENGTH,
-        ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,
+        "FocalLengthIn35mmFilm",
         ExifInterface.TAG_WHITE_BALANCE,
         ExifInterface.TAG_FLASH,
         ExifInterface.TAG_GPS_LATITUDE,
@@ -110,7 +112,7 @@ object CoverTranscoder {
             }
         }
 
-        val srcExif = runCatching { ExifInterface(inputImageFile.absolutePath) }.getOrNull()
+        val srcExif = try { ExifInterface(inputImageFile.absolutePath) } catch (_: Throwable) { null }
         val srcOrientation = srcExif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             ?: ExifInterface.ORIENTATION_NORMAL
         val isHeif = magic.size >= 12 && JpegUtil.isHeif(magic)
@@ -161,7 +163,7 @@ object CoverTranscoder {
             }
 
             // 写入原图 EXIF 元数据（时间/GPS/机型），并显式锁定 Orientation = 1（像素已摆正）
-            runCatching {
+            try {
                 val dstExif = ExifInterface(outJpegFile.absolutePath)
                 if (srcExif != null) {
                     for (tag in PRESERVED_EXIF_TAGS) {
@@ -171,9 +173,12 @@ object CoverTranscoder {
                 }
                 dstExif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
                 dstExif.saveAttributes()
-            }
+            } catch (_: Throwable) {}
 
-            val transcodedBytes = outJpegFile.readBytes()
+            val transcodedBytes = ByteArrayOutputStream(outJpegFile.length().toInt()).use { baos ->
+                FileInputStream(outJpegFile).use { JpegUtil.copyStream(it, baos) }
+                baos.toByteArray()
+            }
             outJpegFile.delete()
             return CoverResult(transcodedBytes, wasTranscoded = true, outW, outH, srcOrientation)
         } finally {
@@ -191,7 +196,7 @@ object CoverTranscoder {
 
     /** 解码轻量缩略图用于界面展示（按采样率缩小，正确处理方向，仅占用极少内存）。 */
     fun decodePreviewBitmap(file: File, maxDim: Int = 720): Bitmap? {
-        return runCatching {
+        return try {
             val magic = ByteArray(12)
             RandomAccessFile(file, "r").use { raf ->
                 if (raf.length() < 12) return null
@@ -201,11 +206,13 @@ object CoverTranscoder {
                 val source = ImageDecoder.createSource(file)
                 val isHeif = JpegUtil.isHeif(magic)
                 val srcOri = if (isHeif && !hasHeifTransformBox(file)) {
-                    runCatching {
+                    try {
                         ExifInterface(file.absolutePath).getAttributeInt(
                             ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
                         )
-                    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+                    } catch (_: Throwable) {
+                        ExifInterface.ORIENTATION_NORMAL
+                    }
                 } else ExifInterface.ORIENTATION_NORMAL
 
                 val bmp = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
@@ -234,26 +241,32 @@ object CoverTranscoder {
                     file.absolutePath,
                     BitmapFactory.Options().apply { inSampleSize = sample }
                 ) ?: return null
-                val ori = runCatching {
+                val ori = try {
                     ExifInterface(file.absolutePath).getAttributeInt(
                         ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
                     )
-                }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+                } catch (_: Throwable) {
+                    ExifInterface.ORIENTATION_NORMAL
+                }
                 val rotated = applyExifOrientation(bmp, ori)
                 if (rotated !== bmp) bmp.recycle()
                 rotated
             }
-        }.getOrNull()
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     /** 检查 HEIC/HEIF 容器 `ipco` 中是否存在有效旋转(`irot`)或镜像(`imir`)盒。 */
     internal fun hasHeifTransformBox(file: File): Boolean {
-        return runCatching {
+        return try {
             val maxProbe = min(file.length(), 256L * 1024L).toInt()
             val head = ByteArray(maxProbe)
             RandomAccessFile(file, "r").use { it.readFully(head) }
             hasHeifTransformInBytes(head)
-        }.getOrDefault(false)
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     internal fun hasHeifTransformInBytes(bytes: ByteArray): Boolean {

@@ -415,7 +415,7 @@ class MainActivity : Activity() {
     private fun updateGoogleApiVisibility() {
         val clientId = getSharedPreferences(GooglePhotosActivity.PREFS, Context.MODE_PRIVATE)
             .getString(GooglePhotosActivity.KEY_CLIENT_ID, "") ?: ""
-        btnPickGoogleApi.visibility = if (clientId.isNotBlank()) View.VISIBLE else View.GONE
+        btnPickGoogleApi.visibility = if (!JpegUtil.isBlankStr(clientId)) View.VISIBLE else View.GONE
     }
 
     private fun liquidGlassEnabled(): Boolean =
@@ -488,7 +488,7 @@ class MainActivity : Activity() {
             var foundPairDur = 0L
 
             if (parsed.videoStart <= 0L && WorkspaceStorage.hasMediaVideoPermission(applicationContext)) {
-                val base = name.substringBeforeLast('.', name)
+                val base = JpegUtil.stem(name)
                 val movUri = WorkspaceStorage.findPairingMovUri(applicationContext, base)
                 if (movUri != null) {
                     val movDest = File(wsDir, "pair_video.mov")
@@ -642,10 +642,10 @@ class MainActivity : Activity() {
 
     private fun retryAutoPairMov() {
         val loadedName = vm.loadedName
-        if (loadedName.isBlank()) return
+        if (JpegUtil.isBlankStr(loadedName)) return
         setBusy(true)
         runOnBackground {
-            val base = loadedName.substringBeforeLast('.', loadedName)
+            val base = JpegUtil.stem(loadedName)
             val movUri = WorkspaceStorage.findPairingMovUri(applicationContext, base)
             if (movUri == null) {
                 runOnUiThread {
@@ -756,7 +756,7 @@ class MainActivity : Activity() {
             }
 
             WorkspaceStorage.cleanOutputDir(applicationContext)
-            val base = vm.loadedName.substringBeforeLast('.').ifBlank { "motion_photo" }
+            val base = JpegUtil.stem(vm.loadedName, "motion_photo")
             val suffix = if (toOppo) ".live" else ".google"
             val outFile = File(WorkspaceStorage.outputDir(applicationContext), "${base}_converted$suffix.jpg")
 
@@ -830,7 +830,7 @@ class MainActivity : Activity() {
             val prepVideo = VideoRemuxer.prepareStandaloneVideo(rawVideoFile, wsDir)
 
             WorkspaceStorage.cleanOutputDir(applicationContext)
-            val base = vm.mergePhotoName.substringBeforeLast('.').ifBlank { "merged" }
+            val base = JpegUtil.stem(vm.mergePhotoName, "merged")
             val outFile = File(WorkspaceStorage.outputDir(applicationContext), "${base}_merged.live.jpg")
 
             MotionPhotoConverter.writeOppoLive2(
@@ -1101,10 +1101,10 @@ class MainActivity : Activity() {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
-    private fun runOnBackground(block: () -> Unit) {
+    private fun runOnBackground(task: Runnable) {
         vm.executor.execute {
             try {
-                block()
+                task.run()
             } catch (e: Throwable) {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread

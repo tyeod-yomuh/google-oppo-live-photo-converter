@@ -30,13 +30,21 @@ class LocalFileProvider : ContentProvider() {
                 else -> throw IllegalArgumentException("File outside allowed directories: $file")
             }
 
-            val rel = canonical.path.removePrefix(baseRoot.path).trimStart(File.separatorChar)
+            val p = canonical.path
+            val bp = baseRoot.path
+            var rel = if (p.startsWith(bp)) p.substring(bp.length) else p
+            while (rel.startsWith("/")) rel = rel.substring(1)
             val builder = Uri.Builder()
                 .scheme("content")
                 .authority("${context.packageName}.fileprovider")
                 .appendPath(rootName)
-            rel.split(File.separatorChar).filter { it.isNotEmpty() }.forEach {
-                builder.appendPath(it)
+            var start = 0
+            while (start < rel.length) {
+                val sep = rel.indexOf("/", start)
+                val end = if (sep < 0) rel.length else sep
+                if (end > start) builder.appendPath(rel.substring(start, end))
+                if (sep < 0) break
+                start = sep + 1
             }
             return builder.build()
         }

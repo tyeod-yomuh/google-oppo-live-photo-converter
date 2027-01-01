@@ -79,7 +79,9 @@ class MotionPhotoParser(private val fileBytes: ByteArray) {
         private val XMP_NS_BYTES = JpegUtil.utf8(XmpUtil.XMP_NS)
         private val SAMSUNG_MARKER = JpegUtil.utf8("MotionPhoto_Data")
         private val FTYP_BYTES = JpegUtil.utf8("ftyp")
-        private val VALID_FOLLOWING_BOXES = setOf("moov", "mdat", "free", "wide", "skip", "uuid", "meta", "pnot")
+        private fun isValidFollowingBox(t: String): Boolean =
+            t == "moov" || t == "mdat" || t == "free" || t == "wide" ||
+                t == "skip" || t == "uuid" || t == "meta" || t == "pnot"
 
         fun parseFile(file: File): FileParseResult {
             RandomAccessFile(file, "r").use { raf ->
@@ -158,20 +160,38 @@ class MotionPhotoParser(private val fileBytes: ByteArray) {
                 ByteArrayInputStream(headProbe).use { JpegUtil.readJpegHeaderBytes(it, headProbe.size) }
             }
             val appSegs = JpegUtil.scanAppSegments(headerBytes)
-            val orientation = appSegs.firstOrNull {
-                it.first == 0xE1 && JpegUtil.startsWith(it.second, JpegUtil.utf8("Exif\u0000\u0000"))
-            }?.let { ExifUtil.readOrientationFromExifSegment(byteArrayOf(0xFF.toByte(), 0xE1.toByte(), 0, 0) + it.second) }
+            var exifSegBody: ByteArray? = null
+            val xmpStrings = ArrayList<String>(2)
+            val app2Bodies = ArrayList<ByteArray>(2)
+            for (seg in appSegs) {
+                when (seg.first) {
+                    0xE1 -> {
+                        val body = seg.second
+                        if (exifSegBody == null && JpegUtil.startsWith(body, JpegUtil.utf8("Exif\u0000\u0000"))) {
+                            exifSegBody = body
+                        } else if (JpegUtil.startsWith(body, XMP_NS_BYTES)) {
+                            xmpStrings.add(String(body, XMP_NS_BYTES.size, body.size - XMP_NS_BYTES.size, Charsets.UTF_8))
+                        }
+                    }
+                    0xE2 -> app2Bodies.add(seg.second)
+                }
+            }
+            val orientation = exifSegBody?.let {
+                ExifUtil.readOrientationFromExifSegment(byteArrayOf(0xFF.toByte(), 0xE1.toByte(), 0, 0) + it)
+            }
 
-            val xmpStrings = appSegs
-                .filter { it.first == 0xE1 && JpegUtil.startsWith(it.second, XMP_NS_BYTES) }
-                .map { String(it.second, XMP_NS_BYTES.size, it.second.size - XMP_NS_BYTES.size, Charsets.UTF_8) }
+            var motionXmp: String? = null
+            for (s in xmpStrings) {
+                if (s.contains("MotionPhoto") || s.contains("MicroVideo") ||
+                    s.contains("OpCamera:") || s.contains("SamsungCamera:") || s.contains("MiCamera:")
+                ) {
+                    motionXmp = s
+                    break
+                }
+            }
+            if (motionXmp == null && xmpStrings.isNotEmpty()) motionXmp = xmpStrings[0]
 
-            val motionXmp = xmpStrings.firstOrNull { s ->
-                s.contains("MotionPhoto") || s.contains("MicroVideo") ||
-                        s.contains("OpCamera:") || s.contains("SamsungCamera:") || s.contains("MiCamera:")
-            } ?: xmpStrings.firstOrNull()
-
-            val mpfEntries = MpfUtil.parseMpfSegments(appSegs.filter { it.first == 0xE2 }.map { it.second })
+            val mpfEntries = MpfUtil.parseMpfSegments(app2Bodies)
 
             val isOppo = motionXmp?.let {
                 XmpUtil.attr(it, "OpCamera:OLivePhotoVersion") != null ||
@@ -197,7 +217,7 @@ class MotionPhotoParser(private val fileBytes: ByteArray) {
 
             // 1) GCamera:MicroVideoOffset
             if (motionXmp != null) {
-                XmpUtil.attr(motionXmp, "GCamera:MicroVideoOffset")?.toLongOrNull()?.let { off ->
+                JpegUtil.parseLongOrNull(XmpUtil.attr(motionXmp, "GCamera:MicroVideoOffset"))?.let { off ->
                     val candidate = totalLen - off
                     if (off > 8L && candidate > 0L && isValidMp4Start(src, candidate, totalLen)) {
                         videoStart = candidate
@@ -208,7 +228,7 @@ class MotionPhotoParser(private val fileBytes: ByteArray) {
 
             // 2) SamsungCamera:MotionPhotoOffset
             if (videoStart < 0L && motionXmp != null) {
-                XmpUtil.attr(motionXmp, "SamsungCamera:MotionPhotoOffset")?.toLongOrNull()?.let { off ->
+                JpegUtil.parseLongOrNull(XmpUtil.attr(motionXmp, "SamsungCamera:MotionPhotoOffset"))?.let { off ->
                     val candidate = totalLen - off
                     if (off > 8L && candidate > 0L && isValidMp4Start(src, candidate, totalLen)) {
                         videoStart = candidate
@@ -230,7 +250,7 @@ class MotionPhotoParser(private val fileBytes: ByteArray) {
 
             // 4) OpCamera:VideoLength
             if (videoStart < 0L && motionXmp != null) {
-                XmpUtil.attr(motionXmp, "OpCamera:VideoLength")?.toLongOrNull()?.let { len ->
+                JpegUtil.parseLongOrNull(XmpUtil.attr(motionXmp, "OpCamera:VideoLength"))?.let { len ->
                     val candidate = totalLen - len
                     if (len > 8L && candidate > 0L && isValidMp4Start(src, candidate, totalLen)) {
                         videoStart = candidate
@@ -241,9 +261,14 @@ class MotionPhotoParser(private val fileBytes: ByteArray) {
 
             // 5) MPF APP2 条目
             if (videoStart < 0L && mpfEntries.size >= 2) {
-                val videoEntry = mpfEntries.drop(1).firstOrNull { (it.attribute and 0x00020000L) != 0L }
-                    ?: mpfEntries[1]
-                if (videoEntry.offset in 1L until totalLen && videoEntry.size > 8L &&
+                var videoEntry = mpfEntries[1]
+                for (k in 1 until mpfEntries.size) {
+                    if ((mpfEntries[k].attribute and 0x00020000L) != 0L) {
+                        videoEntry = mpfEntries[k]
+                        break
+                    }
+                }
+                if (videoEntry.offset >= 1L && videoEntry.offset < totalLen && videoEntry.size > 8L &&
                     isValidMp4Start(src, videoEntry.offset, totalLen)
                 ) {
                     videoStart = videoEntry.offset
@@ -303,13 +328,13 @@ class MotionPhotoParser(private val fileBytes: ByteArray) {
         }
 
         private fun extractTimestampUs(xmp: String): Long {
-            val candidates = listOf(
+            val candidates = arrayOf(
                 "GCamera:MotionPhotoPresentationTimestampUs",
                 "GCamera:MicroVideoPresentationTimestampUs",
                 "OpCamera:MotionPhotoPrimaryPresentationTimestampUs"
             )
             for (k in candidates) {
-                val v = XmpUtil.attr(xmp, k)?.toLongOrNull()
+                val v = JpegUtil.parseLongOrNull(XmpUtil.attr(xmp, k))
                 if (v != null && v >= 0L) return v
             }
             return 0L
@@ -344,16 +369,17 @@ class MotionPhotoParser(private val fileBytes: ByteArray) {
                     val nextHead = src.readAt(pos + boxSize, 8)
                     if (nextHead.size == 8) {
                         val nextType = String(nextHead, 4, 4, Charsets.US_ASCII)
-                        if (nextType !in VALID_FOLLOWING_BOXES) return false
+                        if (!isValidFollowingBox(nextType)) return false
                     }
                 }
                 return true
             }
-            if (boxType in setOf("wide", "free", "skip") && boxSize in 8L..1024L && pos + boxSize + 8L <= totalLen) {
+            val isSkipBox = boxType == "wide" || boxType == "free" || boxType == "skip"
+            if (isSkipBox && boxSize in 8L..1024L && pos + boxSize + 8L <= totalLen) {
                 val nextHead = src.readAt(pos + boxSize, 8)
                 if (nextHead.size == 8) {
                     val nextType = String(nextHead, 4, 4, Charsets.US_ASCII)
-                    return nextType in VALID_FOLLOWING_BOXES || nextType == "ftyp"
+                    return isValidFollowingBox(nextType) || nextType == "ftyp"
                 }
             }
             return false
@@ -368,7 +394,7 @@ class MotionPhotoParser(private val fileBytes: ByteArray) {
                 if (hdr.size < 8) break
                 val size32 = JpegUtil.readU32BE(hdr, 0)
                 val type = String(hdr, 4, 4, Charsets.US_ASCII)
-                val isKnown = type == "ftyp" || type in VALID_FOLLOWING_BOXES
+                val isKnown = type == "ftyp" || isValidFollowingBox(type)
                 if (!isKnown) break
                 val actualSize = when {
                     size32 == 0L -> totalLen - pos

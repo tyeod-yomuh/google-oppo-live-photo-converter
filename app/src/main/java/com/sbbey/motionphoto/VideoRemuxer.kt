@@ -47,8 +47,8 @@ object VideoRemuxer {
         }
 
         val remuxedFile = File(workDir, "video_remuxed.mp4")
-        val ok = runCatching { remuxToMp4(sourceFile, remuxedFile, includeAudio = true) }.getOrDefault(false) ||
-                runCatching { remuxToMp4(sourceFile, remuxedFile, includeAudio = false) }.getOrDefault(false)
+        val ok = try { remuxToMp4(sourceFile, remuxedFile, includeAudio = true) } catch (_: Throwable) { false } ||
+                try { remuxToMp4(sourceFile, remuxedFile, includeAudio = false) } catch (_: Throwable) { false }
 
         return if (ok && remuxedFile.exists() && remuxedFile.length() > 128L) {
             VideoPrepResult(remuxedFile, 0L, remuxedFile.length(), true, codec, durationMs)
@@ -68,10 +68,11 @@ object VideoRemuxer {
                 val fmt = extractor.getTrackFormat(i)
                 val mime = fmt.getString(MediaFormat.KEY_MIME) ?: continue
                 if (mime.startsWith("video/")) {
+                    val lower = mime.lowercase(java.util.Locale.ROOT)
                     codec = when {
-                        mime.contains("hevc", ignoreCase = true) || mime.contains("h265", ignoreCase = true) -> "HEVC"
-                        mime.contains("avc", ignoreCase = true) || mime.contains("h264", ignoreCase = true) -> "H.264"
-                        else -> mime.removePrefix("video/").uppercase()
+                        lower.contains("hevc") || lower.contains("h265") -> "HEVC"
+                        lower.contains("avc") || lower.contains("h264") -> "H.264"
+                        else -> (if (mime.startsWith("video/")) mime.substring(6) else mime).uppercase(java.util.Locale.ROOT)
                     }
                     if (fmt.containsKey(MediaFormat.KEY_DURATION)) {
                         durationMs = fmt.getLong(MediaFormat.KEY_DURATION) / 1000L
@@ -81,16 +82,16 @@ object VideoRemuxer {
             }
         } catch (_: Throwable) {
         } finally {
-            runCatching { extractor.release() }
+            try { extractor.release() } catch (_: Throwable) {}
         }
         if (durationMs <= 0L) {
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(file.absolutePath)
-                durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                durationMs = JpegUtil.parseLongOrNull(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) ?: 0L
             } catch (_: Throwable) {
             } finally {
-                runCatching { retriever.release() }
+                try { retriever.release() } catch (_: Throwable) {}
             }
         }
         return codec to durationMs
@@ -164,11 +165,11 @@ object VideoRemuxer {
             }
             return true
         } finally {
-            runCatching {
+            try {
                 if (started) muxer?.stop()
                 muxer?.release()
-            }
-            runCatching { extractor.release() }
+            } catch (_: Throwable) {}
+            try { extractor.release() } catch (_: Throwable) {}
         }
     }
 }

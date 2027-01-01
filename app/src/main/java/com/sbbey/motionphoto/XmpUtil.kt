@@ -114,13 +114,13 @@ object XmpUtil {
 
     /** 从 XMP 文本提取属性或子元素的值（兼容 Name="val"、Name='val' 及 <Name>val</Name>）。 */
     fun attr(xmp: String, name: String): String? {
-        val escaped = Regex.escape(name)
-        val attrDouble = Regex("""(?:^|[\s<])$escaped\s*=\s*"([^"]*)"""")
-        attrDouble.find(xmp)?.groupValues?.get(1)?.let { return it }
-        val attrSingle = Regex("""(?:^|[\s<])$escaped\s*=\s*'([^']*)'""")
-        attrSingle.find(xmp)?.groupValues?.get(1)?.let { return it }
-        val elemRe = Regex("""<$escaped(?:\s[^>]*)?>([^<]*)</$escaped>""")
-        return elemRe.find(xmp)?.groupValues?.get(1)?.trim()
+        val escaped = java.util.regex.Pattern.quote(name)
+        val m1 = java.util.regex.Pattern.compile("""(?:^|[\s<])$escaped\s*=\s*"([^"]*)"""").matcher(xmp)
+        if (m1.find()) return m1.group(1)
+        val m2 = java.util.regex.Pattern.compile("""(?:^|[\s<])$escaped\s*=\s*'([^']*)'""").matcher(xmp)
+        if (m2.find()) return m2.group(1)
+        val m3 = java.util.regex.Pattern.compile("""<$escaped(?:\s[^>]*)?>([^<]*)</$escaped>""").matcher(xmp)
+        return if (m3.find()) JpegUtil.trimStr(m3.group(1)) else null
     }
 
     /**
@@ -128,37 +128,42 @@ object XmpUtil {
      * 兼容元素写法与属性写法，且不依赖字段顺序。
      */
     fun parseContainerDirectory(xmp: String): List<ContainerItem> {
-        val out = mutableListOf<ContainerItem>()
-        val blockRe = Regex(
+        val out = ArrayList<ContainerItem>()
+        val blockMatcher = java.util.regex.Pattern.compile(
             """<(?:Container|GContainer):Item\b([^>]*?)(?:/>|>(.*?)</(?:Container|GContainer):Item>)""",
-            RegexOption.DOT_MATCHES_ALL
-        )
-        for (m in blockRe.findAll(xmp)) {
-            val attrs = m.groupValues[1]
-            val body = m.groupValues[2]
+            java.util.regex.Pattern.DOTALL
+        ).matcher(xmp)
+        while (blockMatcher.find()) {
+            val attrs = blockMatcher.group(1) ?: ""
+            val body = blockMatcher.group(2) ?: ""
             val combined = "$attrs $body"
             val semantic = extractItemField(combined, "Semantic") ?: ""
             val mime = extractItemField(combined, "Mime") ?: ""
-            val length = extractItemField(combined, "Length")?.toLongOrNull() ?: 0L
-            val padding = extractItemField(combined, "Padding")?.toLongOrNull() ?: 0L
+            val length = JpegUtil.parseLongOrNull(extractItemField(combined, "Length")) ?: 0L
+            val padding = JpegUtil.parseLongOrNull(extractItemField(combined, "Padding")) ?: 0L
             if (semantic.isNotEmpty() || mime.isNotEmpty() || length > 0L) {
-                out += ContainerItem(mime, semantic, length, padding)
+                out.add(ContainerItem(mime, semantic, length, padding))
             }
         }
         return out
     }
 
     private fun extractItemField(fragment: String, field: String): String? {
-        val re = Regex(
+        val m = java.util.regex.Pattern.compile(
             """(?:Item|GContainerItem):$field\s*=\s*["']([^"']*)["']|<(?:Item|GContainerItem):$field>([^<]*)</(?:Item|GContainerItem):$field>"""
-        )
-        val m = re.find(fragment) ?: return null
-        return m.groupValues[1].ifEmpty { m.groupValues[2].trim() }
+        ).matcher(fragment)
+        if (!m.find()) return null
+        val g1 = m.group(1)
+        return if (!g1.isNullOrEmpty()) g1 else JpegUtil.trimStr(m.group(2))
     }
 
     /** 兼容旧 API：返回 Semantic 与 Length 配对列表。 */
-    fun containerItems(xmp: String): List<Pair<String, Long>> =
-        parseContainerDirectory(xmp).map { it.semantic to it.length }
+    fun containerItems(xmp: String): List<Pair<String, Long>> {
+        val parsed = parseContainerDirectory(xmp)
+        val out = ArrayList<Pair<String, Long>>(parsed.size)
+        for (item in parsed) out.add(item.semantic to item.length)
+        return out
+    }
 
     /**
      * 根据 Container:Directory 计算 MotionPhoto 视频条目在总文件中的 (距离文件尾的字节偏移, 视频长度)。
@@ -167,8 +172,8 @@ object XmpUtil {
     fun findMotionPhotoTailSpan(xmp: String): Pair<Long, Long>? {
         val items = parseContainerDirectory(xmp)
         val idx = items.indexOfFirst {
-            it.semantic.equals("MotionPhoto", ignoreCase = true) ||
-                    (it.semantic.isEmpty() && it.mime.startsWith("video/", ignoreCase = true))
+            it.semantic.lowercase(java.util.Locale.ROOT) == "motionphoto" ||
+                    (it.semantic.isEmpty() && it.mime.lowercase(java.util.Locale.ROOT).startsWith("video/"))
         }
         if (idx < 0) return null
         val target = items[idx]

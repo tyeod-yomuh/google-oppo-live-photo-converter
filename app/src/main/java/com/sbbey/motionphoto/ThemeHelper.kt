@@ -101,13 +101,9 @@ object ThemeHelper {
         if (enabled) {
             val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                     Configuration.UI_MODE_NIGHT_YES
-            val surface = activity.getColor(
-                if (dark) R.color.liquid_glass_surface_dark else R.color.liquid_glass_surface
-            )
-            val stroke = activity.getColor(
-                if (dark) R.color.liquid_glass_stroke_dark else R.color.liquid_glass_stroke
-            )
-            val strokeWidth = activity.resources.getDimensionPixelSize(R.dimen.liquid_glass_stroke)
+            val surface = if (dark) 0xB81E2430.toInt() else 0xCCFFFFFF.toInt()
+            val stroke = if (dark) 0x38FFFFFF else 0x70FFFFFF
+            val strokeWidth = (1f * density).toInt().coerceAtLeast(1)
             for (card in cards) {
                 card.background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE

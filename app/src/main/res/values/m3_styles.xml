@@ -3,7 +3,6 @@
 
     <!-- 原生 Material 3 Expressive × Meta 胶囊主按钮 -->
     <style name="M3FilledPillButton" parent="android:Widget.Material.Button.Borderless">
-        <item name="android:background">@drawable/m3_pill_filled</item>
         <item name="android:textColor">?attr/colorOnPrimary</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textSize">15sp</item>
@@ -17,7 +16,6 @@
 
     <!-- 原生 Material 3 色调胶囊按钮 -->
     <style name="M3TonalPillButton" parent="android:Widget.Material.Button.Borderless">
-        <item name="android:background">@drawable/m3_pill_tonal</item>
         <item name="android:textColor">?attr/colorOnSecondaryContainer</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textSize">14sp</item>

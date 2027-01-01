@@ -39,34 +39,47 @@ object GoogleAuth {
         val rnd = SecureRandom()
         val bytes = ByteArray(16)
         rnd.nextBytes(bytes)
-        return bytes.joinToString("") { "%02x".format(it) }
+        val hex = "0123456789abcdef"
+        val chars = CharArray(bytes.size * 2)
+        for (i in bytes.indices) {
+            val v = bytes[i].toInt() and 0xFF
+            chars[i * 2] = hex[v ushr 4]
+            chars[i * 2 + 1] = hex[v and 0x0F]
+        }
+        return String(chars)
     }
 
     // ---------- 认证 URL / 回调解析 ----------
 
     fun buildAuthUrl(clientId: String, codeVerifier: String, state: String): String {
-        val params = listOf(
-            "client_id" to clientId,
-            "redirect_uri" to REDIRECT_URI,
-            "response_type" to "code",
-            "scope" to SCOPE,
-            "code_challenge" to codeChallenge(codeVerifier),
-            "code_challenge_method" to "S256",
-            "access_type" to "offline",
-            "prompt" to "consent",
-            "state" to state
+        val pairs = arrayOf(
+            "client_id", clientId,
+            "redirect_uri", REDIRECT_URI,
+            "response_type", "code",
+            "scope", SCOPE,
+            "code_challenge", codeChallenge(codeVerifier),
+            "code_challenge_method", "S256",
+            "access_type", "offline",
+            "prompt", "consent",
+            "state", state
         )
-        return AUTH_URL + "?" + params.joinToString("&") { (k, v) ->
-            "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
+        val sb = StringBuilder(AUTH_URL).append('?')
+        var i = 0
+        while (i < pairs.size) {
+            if (i > 0) sb.append('&')
+            sb.append(enc(pairs[i])).append('=').append(enc(pairs[i + 1]))
+            i += 2
         }
+        return sb.toString()
     }
 
     /** 从回调 URI 解析 code 与 state；格式 sbbeylivephoto://oauth2callback?code=..&state=.. */
     fun parseCallback(uri: String): Pair<String?, String?> {
-        val q = uri.substringAfter('?', "")
+        val qi = uri.indexOf("?")
+        val q = if (qi >= 0) uri.substring(qi + 1) else ""
         fun get(name: String): String? {
-            val re = Regex("""(?:^|&)$name=([^&]*)""")
-            return re.find(q)?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+            val m = java.util.regex.Pattern.compile("""(?:^|&)$name=([^&]*)""").matcher(q)
+            return if (m.find()) java.net.URLDecoder.decode(m.group(1) ?: "", "UTF-8") else null
         }
         return get("code") to get("state")
     }
@@ -82,27 +95,21 @@ object GoogleAuth {
         code: String,
         codeVerifier: String
     ): TokenResult {
-        val body = mutableListOf(
-            "grant_type=authorization_code",
-            "code=${enc(code)}",
-            "client_id=${enc(clientId)}",
-            "redirect_uri=${enc(REDIRECT_URI)}",
-            "code_verifier=${enc(codeVerifier)}"
-        )
-        clientSecret?.takeIf { it.isNotBlank() }?.let { body += "client_secret=${enc(it)}" }
-        val resp = postForm(TOKEN_URL, body.joinToString("&"))
-        return parseTokenResponse(resp)
+        val sb = StringBuilder("grant_type=authorization_code")
+            .append("&code=").append(enc(code))
+            .append("&client_id=").append(enc(clientId))
+            .append("&redirect_uri=").append(enc(REDIRECT_URI))
+            .append("&code_verifier=").append(enc(codeVerifier))
+        if (clientSecret != null && !JpegUtil.isBlankStr(clientSecret)) sb.append("&client_secret=").append(enc(clientSecret))
+        return parseTokenResponse(postForm(TOKEN_URL, sb.toString()))
     }
 
     fun refreshToken(clientId: String, clientSecret: String?, refreshToken: String): TokenResult {
-        val body = mutableListOf(
-            "grant_type=refresh_token",
-            "refresh_token=${enc(refreshToken)}",
-            "client_id=${enc(clientId)}"
-        )
-        clientSecret?.takeIf { it.isNotBlank() }?.let { body += "client_secret=${enc(it)}" }
-        val resp = postForm(TOKEN_URL, body.joinToString("&"))
-        return parseTokenResponse(resp)
+        val sb = StringBuilder("grant_type=refresh_token")
+            .append("&refresh_token=").append(enc(refreshToken))
+            .append("&client_id=").append(enc(clientId))
+        if (clientSecret != null && !JpegUtil.isBlankStr(clientSecret)) sb.append("&client_secret=").append(enc(clientSecret))
+        return parseTokenResponse(postForm(TOKEN_URL, sb.toString()))
     }
 
     // ---------- JSON ----------
@@ -115,7 +122,7 @@ object GoogleAuth {
         }
         return TokenResult(
             accessToken = access,
-            refreshToken = obj.optString("refresh_token", "").takeIf { it.isNotEmpty() },
+            refreshToken = obj.optString("refresh_token", "").let { if (it.isEmpty()) null else it },
             expiresInSec = obj.optLong("expires_in", 3600)
         )
     }
@@ -131,9 +138,13 @@ object GoogleAuth {
         conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
         conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
         val code = conn.responseCode
-        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader()?.readText() ?: ""
-        if (code !in 200..299) throw IllegalStateException("Token 请求失败 HTTP $code：${text.take(300)}")
+        val ins = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = ins?.use { s ->
+            val baos = java.io.ByteArrayOutputStream()
+            JpegUtil.copyStream(s, baos)
+            baos.toString("UTF-8")
+        } ?: ""
+        if (code !in 200..299) throw IllegalStateException("Token 请求失败 HTTP $code：${JpegUtil.clip(text, 300)}")
         return text
     }
 }

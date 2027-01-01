@@ -63,7 +63,7 @@ object ExifUtil {
 
         val ifd0 = serializeIfd(ifd0Entries, nextIfd = 0L, bigEndian = false)
         val exifIfd = serializeIfd(
-            listOf(IfdEntry(TAG_USER_COMMENT, TYPE_UNDEFINED, OPLUS_COMMENT_ASCII.size, JpegUtil.u32le(userCommentDataOffset))),
+            java.util.Collections.singletonList(IfdEntry(TAG_USER_COMMENT, TYPE_UNDEFINED, OPLUS_COMMENT_ASCII.size, JpegUtil.u32le(userCommentDataOffset))),
             nextIfd = 0L,
             bigEndian = false
         )
@@ -124,7 +124,7 @@ object ExifUtil {
 
         val exifPtrEntry = ifd0.entries.firstOrNull { it.tag == TAG_EXIF_IFD }
         val exifIfdOffset = exifPtrEntry?.valueU32?.toInt() ?: -1
-        val exifIfd = if (exifPtrEntry != null && exifIfdOffset in 8 until tiff.size - 6) {
+        val exifIfd = if (exifPtrEntry != null && exifIfdOffset >= 8 && exifIfdOffset < tiff.size - 6) {
             parseIfd(tiff, exifIfdOffset, bigEndian)
         } else null
 
@@ -227,14 +227,19 @@ object ExifUtil {
         val commentDataOffset = newExifIfdOffset + newExifIfdSize
         if (EXIF_HEADER.size + commentDataOffset + OPLUS_COMMENT_ASCII.size > MAX_APP1_BODY_SIZE) return null
 
-        val mergedEntries = (exifIfd.entries.map {
-            IfdEntry(it.tag, it.type, it.count, it.rawValue4)
-        } + IfdEntry(
-            TAG_USER_COMMENT,
-            TYPE_UNDEFINED,
-            OPLUS_COMMENT_ASCII.size,
-            u32(commentDataOffset.toLong(), bigEndian)
-        )).sortedBy { it.tag }
+        val mergedEntries = ArrayList<IfdEntry>(exifIfd.entries.size + 1)
+        for (it in exifIfd.entries) {
+            mergedEntries.add(IfdEntry(it.tag, it.type, it.count, it.rawValue4))
+        }
+        mergedEntries.add(
+            IfdEntry(
+                TAG_USER_COMMENT,
+                TYPE_UNDEFINED,
+                OPLUS_COMMENT_ASCII.size,
+                u32(commentDataOffset.toLong(), bigEndian)
+            )
+        )
+        mergedEntries.sortWith { a, b -> a.tag.compareTo(b.tag) }
 
         val newExifIfdBytes = serializeIfd(mergedEntries, exifIfd.nextIfdOffset, bigEndian)
         writeU16(out, exifPtrEntry.entryOffset + 2, TYPE_LONG, bigEndian)
@@ -250,24 +255,31 @@ object ExifUtil {
     ): ByteArray? {
         val out = tiff.copyOf()
         val newIfd0Offset = out.size
-        val filteredIfd0 = ifd0.entries.filter { it.tag != TAG_EXIF_IFD }
-            .map { IfdEntry(it.tag, it.type, it.count, it.rawValue4) }
-        val newIfd0Size = 2 + (filteredIfd0.size + 1) * 12 + 4
+        val newIfd0Entries = ArrayList<IfdEntry>(ifd0.entries.size + 1)
+        for (it in ifd0.entries) {
+            if (it.tag != TAG_EXIF_IFD) {
+                newIfd0Entries.add(IfdEntry(it.tag, it.type, it.count, it.rawValue4))
+            }
+        }
+        val newIfd0Size = 2 + (newIfd0Entries.size + 1) * 12 + 4
         val newExifIfdOffset = newIfd0Offset + newIfd0Size
         val newExifIfdSize = 2 + 12 + 4
         val commentDataOffset = newExifIfdOffset + newExifIfdSize
         if (EXIF_HEADER.size + commentDataOffset + OPLUS_COMMENT_ASCII.size > MAX_APP1_BODY_SIZE) return null
 
-        val newIfd0Entries = (filteredIfd0 + IfdEntry(
-            TAG_EXIF_IFD,
-            TYPE_LONG,
-            1,
-            u32(newExifIfdOffset.toLong(), bigEndian)
-        )).sortedBy { it.tag }
+        newIfd0Entries.add(
+            IfdEntry(
+                TAG_EXIF_IFD,
+                TYPE_LONG,
+                1,
+                u32(newExifIfdOffset.toLong(), bigEndian)
+            )
+        )
+        newIfd0Entries.sortWith { a, b -> a.tag.compareTo(b.tag) }
 
         val newIfd0Bytes = serializeIfd(newIfd0Entries, ifd0.nextIfdOffset, bigEndian)
         val newExifIfdBytes = serializeIfd(
-            listOf(IfdEntry(TAG_USER_COMMENT, TYPE_UNDEFINED, OPLUS_COMMENT_ASCII.size, u32(commentDataOffset.toLong(), bigEndian))),
+            java.util.Collections.singletonList(IfdEntry(TAG_USER_COMMENT, TYPE_UNDEFINED, OPLUS_COMMENT_ASCII.size, u32(commentDataOffset.toLong(), bigEndian))),
             nextIfd = 0L,
             bigEndian = bigEndian
         )
@@ -292,7 +304,7 @@ object ExifUtil {
 
         val gpsPtrEntry = ifd0.entries.firstOrNull { it.tag == TAG_GPS_IFD }
         val gpsIfd = gpsPtrEntry?.valueU32?.toInt()?.let { off ->
-            if (off in 8 until srcTiff.size - 6) parseIfd(srcTiff, off, bigEndian) else null
+            if (off >= 8 && off < srcTiff.size - 6) parseIfd(srcTiff, off, bigEndian) else null
         }
 
         // 先收集各个 IFD 需复制的值块（先写结构再回填偏移）
@@ -319,9 +331,9 @@ object ExifUtil {
             return out
         }
 
-        val ifd0Raw = collectEntries(ifd0.entries, setOf(TAG_EXIF_IFD, TAG_GPS_IFD))
+        val ifd0Raw = collectEntries(ifd0.entries, java.util.HashSet(java.util.Arrays.asList(TAG_EXIF_IFD, TAG_GPS_IFD)))
         val exifRaw = if (exifIfd != null) {
-            val skip = if (includeOplusComment) setOf(TAG_MAKER_NOTE, TAG_USER_COMMENT) else setOf(TAG_MAKER_NOTE)
+            val skip = if (includeOplusComment) java.util.HashSet(java.util.Arrays.asList(TAG_MAKER_NOTE, TAG_USER_COMMENT)) else java.util.Collections.singleton(TAG_MAKER_NOTE)
             collectEntries(exifIfd.entries, skip).toMutableList()
         } else {
             mutableListOf()
@@ -329,7 +341,7 @@ object ExifUtil {
         if (includeOplusComment) {
             exifRaw += PendingEntry(TAG_USER_COMMENT, TYPE_UNDEFINED, OPLUS_COMMENT_ASCII.size, OPLUS_COMMENT_ASCII, external = true)
         }
-        val gpsRaw = if (gpsIfd != null) collectEntries(gpsIfd.entries, emptySet()) else emptyList()
+        val gpsRaw = if (gpsIfd != null) collectEntries(gpsIfd.entries, java.util.Collections.emptySet()) else java.util.Collections.emptyList()
 
         // 计算 IFD 区块位置
         val hasExif = exifRaw.isNotEmpty()
@@ -345,9 +357,12 @@ object ExifUtil {
 
         val externalBlobs = ByteArrayOutputStream()
         fun materialize(list: List<PendingEntry>): List<IfdEntry> {
-            return list.sortedBy { it.tag }.map { p ->
+            val sorted = ArrayList(list)
+            sorted.sortWith { a, b -> a.tag.compareTo(b.tag) }
+            val out = ArrayList<IfdEntry>(sorted.size)
+            for (p in sorted) {
                 if (!p.external) {
-                    IfdEntry(p.tag, p.type, p.count, p.inlineOrPayload)
+                    out.add(IfdEntry(p.tag, p.type, p.count, p.inlineOrPayload))
                 } else {
                     val off = nextDataOffset
                     externalBlobs.write(p.inlineOrPayload)
@@ -356,20 +371,22 @@ object ExifUtil {
                         externalBlobs.write(0)
                         nextDataOffset++
                     }
-                    IfdEntry(p.tag, p.type, p.count, u32(off.toLong(), bigEndian))
+                    out.add(IfdEntry(p.tag, p.type, p.count, u32(off.toLong(), bigEndian)))
                 }
             }
+            return out
         }
 
-        val ifd0Final = mutableListOf<IfdEntry>()
-        ifd0Final += materialize(ifd0Raw)
-        if (hasExif) ifd0Final += IfdEntry(TAG_EXIF_IFD, TYPE_LONG, 1, u32(exifOffset.toLong(), bigEndian))
-        if (hasGps) ifd0Final += IfdEntry(TAG_GPS_IFD, TYPE_LONG, 1, u32(gpsOffset.toLong(), bigEndian))
+        val ifd0Final = ArrayList<IfdEntry>()
+        ifd0Final.addAll(materialize(ifd0Raw))
+        if (hasExif) ifd0Final.add(IfdEntry(TAG_EXIF_IFD, TYPE_LONG, 1, u32(exifOffset.toLong(), bigEndian)))
+        if (hasGps) ifd0Final.add(IfdEntry(TAG_GPS_IFD, TYPE_LONG, 1, u32(gpsOffset.toLong(), bigEndian)))
+        ifd0Final.sortWith { a, b -> a.tag.compareTo(b.tag) }
 
-        val exifFinal = if (hasExif) materialize(exifRaw) else emptyList()
-        val gpsFinal = if (hasGps) materialize(gpsRaw) else emptyList()
+        val exifFinal = if (hasExif) materialize(exifRaw) else java.util.Collections.emptyList()
+        val gpsFinal = if (hasGps) materialize(gpsRaw) else java.util.Collections.emptyList()
 
-        dataArea.write(serializeIfd(ifd0Final.sortedBy { it.tag }, nextIfd = 0L, bigEndian = bigEndian))
+        dataArea.write(serializeIfd(ifd0Final, nextIfd = 0L, bigEndian = bigEndian))
         if (hasExif) dataArea.write(serializeIfd(exifFinal, nextIfd = 0L, bigEndian = bigEndian))
         if (hasGps) dataArea.write(serializeIfd(gpsFinal, nextIfd = 0L, bigEndian = bigEndian))
         dataArea.write(externalBlobs.toByteArray())

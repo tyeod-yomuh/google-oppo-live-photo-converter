@@ -95,6 +95,7 @@ OPPO 实况图片 = JPEG + 末尾追加 MP4，加上一组 XMP 元数据 + MPF�
 | v2.1.0 | Fluent Design 设计语言（Windows 11 / WinUI） |
 | v2.2.0 | **全面重构与可靠性大版本**：修复 iPhone EXIF 大端/小端方向丢失、Display P3 偏色、HEIC 转码线程崩溃、MPF 偏移、三星 SEF / GainMap / `moov` 在尾部识别、设置页状态与凭据错位等多项漏洞；升级 **Material 3 Expressive × Meta** 胶囊超椭圆设计语言、缩略图预览、系统分享直达与多选；全流式低内存装配 + 缓存自动管理 + R8 Release 瘦身至 ~2.1 MB |
 | v2.2.1 | **极致体积优化（`< 0.15 MB`）**：移除 `AppCompat` / `Material Components` / `Lifecycle` / `Core-KTX` 等重型 UI 依赖，重构为纯原生 SDK Material 3 Expressive 控件、`LocalFileProvider`、`FlowRowLayout` 与 Android 12+ 原生 `system_accent1` 动态取色，启用 R8 Full Mode、语言资源裁剪（`zh` / `en`）与包瘦身，保留全部功能并将 Release APK 体积从 `2.1 MB` 极限压缩至 **`141 KB`**（约 `0.14 MB`） |
+| v2.2.2 | **超极限体积深度压缩（`< 0.1 MB`）**：零第三方 `implementation` 运行时依赖（替换 `androidx.exifinterface` 为系统原生 `android.media.ExifInterface`），清理 `runCatching` / `Regex` / `Kotlin IO·Sequence·Lambda·Reflection·EmptySet/EmptyList` / `IntRange` 与 `StringsKt` 开销，启用 `-Xlambdas=indy`、`-Xsam-conversions=indy` 及 R8 资源优化裁剪（`enableResourceOptimizations`），100% 保留全部功能并将 Release APK 进一步极限压缩至 **`93.5 KB`**（`95,695 B`，约 `0.09 MB`） |
 
 ---
 

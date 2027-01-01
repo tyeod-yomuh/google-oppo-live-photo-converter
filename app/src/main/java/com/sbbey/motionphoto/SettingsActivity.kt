@@ -49,50 +49,48 @@ class SettingsActivity : Activity() {
         switchAutoSave.isChecked = prefs.getBoolean(KEY_AUTO_SAVE, false)
         switchHevcHint.isChecked = prefs.getBoolean(KEY_HEVC_HINT, true)
 
-        val themeChips = listOf(
-            Triple("system", findViewById<TextView>(R.id.chipThemeSystem), getString(R.string.theme_system)),
-            Triple("blue", findViewById<TextView>(R.id.chipThemeBlue), getString(R.string.theme_blue)),
-            Triple("purple", findViewById<TextView>(R.id.chipThemePurple), getString(R.string.theme_purple)),
-            Triple("green", findViewById<TextView>(R.id.chipThemeGreen), getString(R.string.theme_green)),
-            Triple("pink", findViewById<TextView>(R.id.chipThemePink), getString(R.string.theme_pink))
+        val themeKeys = arrayOf("system", "blue", "purple", "green", "pink")
+        val themeIds = intArrayOf(
+            R.id.chipThemeSystem, R.id.chipThemeBlue, R.id.chipThemePurple,
+            R.id.chipThemeGreen, R.id.chipThemePink
         )
-
-        fun renderThemeChips(selectedKey: String) {
-            for ((key, tv, label) in themeChips) {
-                UiKit.styleFilterChip(tv, key == selectedKey, label)
-            }
-        }
-        renderThemeChips(prefs.getString(KEY_THEME, "system") ?: "system")
-
-        for ((key, tv, _) in themeChips) {
+        val themeLabels = arrayOf(
+            getString(R.string.theme_system), getString(R.string.theme_blue),
+            getString(R.string.theme_purple), getString(R.string.theme_green), getString(R.string.theme_pink)
+        )
+        val curTheme = prefs.getString(KEY_THEME, "system") ?: "system"
+        for (i in themeKeys.indices) {
+            val tv = findViewById<TextView>(themeIds[i])
+            val k = themeKeys[i]
+            UiKit.styleFilterChip(tv, k == curTheme, themeLabels[i])
             tv.setOnClickListener {
-                if (key != (prefs.getString(KEY_THEME, "system") ?: "system")) {
-                    prefs.edit().putString(KEY_THEME, key).apply()
+                if (k != (prefs.getString(KEY_THEME, "system") ?: "system")) {
+                    prefs.edit().putString(KEY_THEME, k).apply()
                     markChanged()
                     recreate()
                 }
             }
         }
 
-        val importChips = listOf(
-            Triple("auto", findViewById<TextView>(R.id.chipImportAuto), getString(R.string.import_auto)),
-            Triple("picker", findViewById<TextView>(R.id.chipImportPicker), getString(R.string.import_picker)),
-            Triple("files", findViewById<TextView>(R.id.chipImportFiles), getString(R.string.import_files))
+        val importModes = arrayOf("auto", "picker", "files")
+        val importIds = intArrayOf(R.id.chipImportAuto, R.id.chipImportPicker, R.id.chipImportFiles)
+        val importLabels = arrayOf(
+            getString(R.string.import_auto), getString(R.string.import_picker), getString(R.string.import_files)
         )
-
-        fun renderImportChips(selectedMode: String) {
-            for ((mode, tv, label) in importChips) {
-                UiKit.styleFilterChip(tv, mode == selectedMode, label)
+        val importViews = Array(importIds.size) { findViewById<TextView>(importIds[it]) }
+        fun updateImportChips(selected: String) {
+            for (i in importModes.indices) {
+                UiKit.styleFilterChip(importViews[i], importModes[i] == selected, importLabels[i])
             }
         }
-        renderImportChips(prefs.getString(KEY_IMPORT_SOURCE, "auto") ?: "auto")
-
-        for ((mode, tv, _) in importChips) {
-            tv.setOnClickListener {
+        updateImportChips(prefs.getString(KEY_IMPORT_SOURCE, "auto") ?: "auto")
+        for (i in importModes.indices) {
+            val mode = importModes[i]
+            importViews[i].setOnClickListener {
                 if (mode != (prefs.getString(KEY_IMPORT_SOURCE, "auto") ?: "auto")) {
                     prefs.edit().putString(KEY_IMPORT_SOURCE, mode).apply()
                     markChanged()
-                    renderImportChips(mode)
+                    updateImportChips(mode)
                 }
             }
         }
@@ -150,12 +148,12 @@ class SettingsActivity : Activity() {
 
         // 兼容旧版误写入 settings prefs 的迁移
         val existingId = gPrefs.getString(GooglePhotosActivity.KEY_CLIENT_ID, "")
-            ?.ifBlank { prefs.getString(GooglePhotosActivity.KEY_CLIENT_ID, "") ?: "" } ?: ""
+            .let { if (JpegUtil.isBlankStr(it)) prefs.getString(GooglePhotosActivity.KEY_CLIENT_ID, "") ?: "" else it!! }
         val existingSecret = gPrefs.getString(GooglePhotosActivity.KEY_CLIENT_SECRET, "")
-            ?.ifBlank { prefs.getString(GooglePhotosActivity.KEY_CLIENT_SECRET, "") ?: "" } ?: ""
+            .let { if (JpegUtil.isBlankStr(it)) prefs.getString(GooglePhotosActivity.KEY_CLIENT_SECRET, "") ?: "" else it!! }
         val existingApiKey = gPrefs.getString(GooglePhotosActivity.KEY_API_KEY, "")
-            ?.ifBlank { prefs.getString(GooglePhotosActivity.KEY_API_KEY, "") ?: "" } ?: ""
-        if (existingId.isNotBlank() && gPrefs.getString(GooglePhotosActivity.KEY_CLIENT_ID, "").isNullOrBlank()) {
+            .let { if (JpegUtil.isBlankStr(it)) prefs.getString(GooglePhotosActivity.KEY_API_KEY, "") ?: "" else it!! }
+        if (!JpegUtil.isBlankStr(existingId) && JpegUtil.isBlankStr(gPrefs.getString(GooglePhotosActivity.KEY_CLIENT_ID, ""))) {
             gPrefs.edit()
                 .putString(GooglePhotosActivity.KEY_CLIENT_ID, existingId)
                 .putString(GooglePhotosActivity.KEY_CLIENT_SECRET, existingSecret)
@@ -172,7 +170,7 @@ class SettingsActivity : Activity() {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun afterTextChanged(s: Editable?) {
-                    gPrefs.edit().putString(key, s?.toString()?.trim() ?: "").apply()
+                    gPrefs.edit().putString(key, JpegUtil.trimStr(s?.toString())).apply()
                 }
             })
         }

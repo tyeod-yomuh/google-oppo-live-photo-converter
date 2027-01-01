@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- 原生 Material 深色基础主题 -->
     <style name="AppThemeBase" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
@@ -11,91 +10,86 @@
         <item name="android:colorAccent">?attr/colorPrimary</item>
     </style>
 
-    <!-- Google 蓝（深色） -->
     <style name="AppTheme" parent="AppThemeBase">
-        <item name="colorPrimary">@color/md_dark_primary</item>
-        <item name="colorOnPrimary">@color/md_dark_onPrimary</item>
-        <item name="colorPrimaryContainer">@color/md_dark_primaryContainer</item>
-        <item name="colorOnPrimaryContainer">@color/md_dark_onPrimaryContainer</item>
-        <item name="colorSecondary">@color/md_dark_secondary</item>
-        <item name="colorOnSecondary">@color/md_dark_onSecondary</item>
-        <item name="colorSecondaryContainer">@color/md_dark_secondaryContainer</item>
-        <item name="colorOnSecondaryContainer">@color/md_dark_onSecondaryContainer</item>
-        <item name="colorTertiary">@color/md_dark_tertiary</item>
-        <item name="colorOnTertiary">@color/md_dark_onTertiary</item>
-        <item name="colorTertiaryContainer">@color/md_dark_tertiaryContainer</item>
-        <item name="colorOnTertiaryContainer">@color/md_dark_onTertiaryContainer</item>
-        <item name="colorError">@color/md_dark_error</item>
-        <item name="colorOnError">@color/md_dark_onError</item>
-        <item name="colorErrorContainer">@color/md_dark_errorContainer</item>
-        <item name="colorOnErrorContainer">@color/md_dark_onErrorContainer</item>
-        <item name="android:colorBackground">@color/md_dark_background</item>
-        <item name="colorOnBackground">@color/md_dark_onBackground</item>
-        <item name="colorSurface">@color/md_dark_surface</item>
-        <item name="colorOnSurface">@color/md_dark_onSurface</item>
-        <item name="colorSurfaceVariant">@color/md_dark_surfaceVariant</item>
-        <item name="colorOnSurfaceVariant">@color/md_dark_onSurfaceVariant</item>
-        <item name="colorOutline">@color/md_dark_outline</item>
-        <item name="colorOutlineVariant">@color/md_dark_outlineVariant</item>
+        <item name="colorPrimary">#A8C7FA</item>
+        <item name="colorOnPrimary">#062E6F</item>
+        <item name="colorPrimaryContainer">#0842A0</item>
+        <item name="colorOnPrimaryContainer">#D3E3FD</item>
+        <item name="colorSecondary">#C4C7C5</item>
+        <item name="colorOnSecondary">#2D3134</item>
+        <item name="colorSecondaryContainer">#272D38</item>
+        <item name="colorOnSecondaryContainer">#DCE3F0</item>
+        <item name="colorTertiary">#6DD58C</item>
+        <item name="colorOnTertiary">#0A3818</item>
+        <item name="colorTertiaryContainer">#0F5223</item>
+        <item name="colorOnTertiaryContainer">#C4EED0</item>
+        <item name="colorError">#F2B8B5</item>
+        <item name="colorOnError">#601410</item>
+        <item name="colorErrorContainer">#8C1D18</item>
+        <item name="colorOnErrorContainer">#F9DEDC</item>
+        <item name="android:colorBackground">#101318</item>
+        <item name="colorOnBackground">#E6E8ED</item>
+        <item name="colorSurface">#1A1E26</item>
+        <item name="colorOnSurface">#E6E8ED</item>
+        <item name="colorSurfaceVariant">#242934</item>
+        <item name="colorOnSurfaceVariant">#B8BDC7</item>
+        <item name="colorOutline">#444A54</item>
+        <item name="colorOutlineVariant">#2C313C</item>
     </style>
 
-    <!-- 紫（深色） -->
     <style name="AppThemePurple" parent="AppTheme">
-        <item name="colorPrimary">@color/md_purple_primary_dark</item>
-        <item name="colorOnPrimary">@color/md_purple_onPrimary_dark</item>
-        <item name="colorPrimaryContainer">@color/md_purple_primaryContainer_dark</item>
-        <item name="colorOnPrimaryContainer">@color/md_purple_onPrimaryContainer_dark</item>
-        <item name="colorSecondary">@color/md_purple_secondary_dark</item>
-        <item name="colorOnSecondary">@color/md_purple_onSecondary_dark</item>
-        <item name="colorSecondaryContainer">@color/md_purple_secondaryContainer_dark</item>
-        <item name="colorOnSecondaryContainer">@color/md_purple_onSecondaryContainer_dark</item>
-        <item name="colorTertiary">@color/md_purple_tertiary_dark</item>
-        <item name="colorOnTertiary">@color/md_purple_onTertiary_dark</item>
-        <item name="colorTertiaryContainer">@color/md_purple_tertiaryContainer_dark</item>
-        <item name="colorOnTertiaryContainer">@color/md_purple_onTertiaryContainer_dark</item>
-        <item name="android:colorBackground">@color/md_purple_background_dark</item>
-        <item name="colorSurface">@color/md_purple_surface_dark</item>
-        <item name="colorSurfaceVariant">@color/md_purple_surfaceVariant_dark</item>
+        <item name="colorPrimary">#D0BCFF</item>
+        <item name="colorOnPrimary">#381E72</item>
+        <item name="colorPrimaryContainer">#4F378B</item>
+        <item name="colorOnPrimaryContainer">#EADDFF</item>
+        <item name="colorSecondary">#CCC2DC</item>
+        <item name="colorOnSecondary">#332D41</item>
+        <item name="colorSecondaryContainer">#2E283B</item>
+        <item name="colorOnSecondaryContainer">#E8DEF8</item>
+        <item name="colorTertiary">#6DD58C</item>
+        <item name="colorOnTertiary">#0A3818</item>
+        <item name="colorTertiaryContainer">#0F5223</item>
+        <item name="colorOnTertiaryContainer">#C4EED0</item>
+        <item name="android:colorBackground">#13111A</item>
+        <item name="colorSurface">#1D1A26</item>
+        <item name="colorSurfaceVariant">#282433</item>
     </style>
 
-    <!-- 绿（深色） -->
     <style name="AppThemeGreen" parent="AppTheme">
-        <item name="colorPrimary">@color/md_green_primary_dark</item>
-        <item name="colorOnPrimary">@color/md_green_onPrimary_dark</item>
-        <item name="colorPrimaryContainer">@color/md_green_primaryContainer_dark</item>
-        <item name="colorOnPrimaryContainer">@color/md_green_onPrimaryContainer_dark</item>
-        <item name="colorSecondary">@color/md_green_secondary_dark</item>
-        <item name="colorOnSecondary">@color/md_green_onSecondary_dark</item>
-        <item name="colorSecondaryContainer">@color/md_green_secondaryContainer_dark</item>
-        <item name="colorOnSecondaryContainer">@color/md_green_onSecondaryContainer_dark</item>
-        <item name="colorTertiary">@color/md_green_tertiary_dark</item>
-        <item name="colorOnTertiary">@color/md_green_onTertiary_dark</item>
-        <item name="colorTertiaryContainer">@color/md_green_tertiaryContainer_dark</item>
-        <item name="colorOnTertiaryContainer">@color/md_green_onTertiaryContainer_dark</item>
-        <item name="android:colorBackground">@color/md_green_background_dark</item>
-        <item name="colorSurface">@color/md_green_surface_dark</item>
-        <item name="colorSurfaceVariant">@color/md_green_surfaceVariant_dark</item>
+        <item name="colorPrimary">#6DD58C</item>
+        <item name="colorOnPrimary">#003915</item>
+        <item name="colorPrimaryContainer">#0F5223</item>
+        <item name="colorOnPrimaryContainer">#C4EED0</item>
+        <item name="colorSecondary">#B5CCB9</item>
+        <item name="colorOnSecondary">#213526</item>
+        <item name="colorSecondaryContainer">#233227</item>
+        <item name="colorOnSecondaryContainer">#D1E8D5</item>
+        <item name="colorTertiary">#A8C7FA</item>
+        <item name="colorOnTertiary">#062E6F</item>
+        <item name="colorTertiaryContainer">#0842A0</item>
+        <item name="colorOnTertiaryContainer">#D3E3FD</item>
+        <item name="android:colorBackground">#0F1511</item>
+        <item name="colorSurface">#18201B</item>
+        <item name="colorSurfaceVariant">#222B25</item>
     </style>
 
-    <!-- 粉（深色） -->
     <style name="AppThemePink" parent="AppTheme">
-        <item name="colorPrimary">@color/md_pink_primary_dark</item>
-        <item name="colorOnPrimary">@color/md_pink_onPrimary_dark</item>
-        <item name="colorPrimaryContainer">@color/md_pink_primaryContainer_dark</item>
-        <item name="colorOnPrimaryContainer">@color/md_pink_onPrimaryContainer_dark</item>
-        <item name="colorSecondary">@color/md_pink_secondary_dark</item>
-        <item name="colorOnSecondary">@color/md_pink_onSecondary_dark</item>
-        <item name="colorSecondaryContainer">@color/md_pink_secondaryContainer_dark</item>
-        <item name="colorOnSecondaryContainer">@color/md_pink_onSecondaryContainer_dark</item>
-        <item name="colorTertiary">@color/md_pink_tertiary_dark</item>
-        <item name="colorOnTertiary">@color/md_pink_onTertiary_dark</item>
-        <item name="colorTertiaryContainer">@color/md_pink_tertiaryContainer_dark</item>
-        <item name="colorOnTertiaryContainer">@color/md_pink_onTertiaryContainer_dark</item>
-        <item name="android:colorBackground">@color/md_pink_background_dark</item>
-        <item name="colorSurface">@color/md_pink_surface_dark</item>
-        <item name="colorSurfaceVariant">@color/md_pink_surfaceVariant_dark</item>
+        <item name="colorPrimary">#FFB1C2</item>
+        <item name="colorOnPrimary">#660026</item>
+        <item name="colorPrimaryContainer">#8E0E38</item>
+        <item name="colorOnPrimaryContainer">#FFD9E0</item>
+        <item name="colorSecondary">#E3BDC6</item>
+        <item name="colorOnSecondary">#422930</item>
+        <item name="colorSecondaryContainer">#362329</item>
+        <item name="colorOnSecondaryContainer">#FFD9E2</item>
+        <item name="colorTertiary">#A8C7FA</item>
+        <item name="colorOnTertiary">#062E6F</item>
+        <item name="colorTertiaryContainer">#0842A0</item>
+        <item name="colorOnTertiaryContainer">#D3E3FD</item>
+        <item name="android:colorBackground">#181114</item>
+        <item name="colorSurface">#231A1D</item>
+        <item name="colorSurfaceVariant">#2F2428</item>
     </style>
 
-    <!-- 跟随系统（深色，API 31+ 通过 values-night-v31 动态取色） -->
     <style name="AppThemeDynamic" parent="AppTheme" />
 </resources>

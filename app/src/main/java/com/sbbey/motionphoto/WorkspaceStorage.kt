@@ -56,7 +56,9 @@ object WorkspaceStorage {
             if (total <= 0L) throw IllegalStateException("所选文件为空")
             if (destFile.exists()) destFile.delete()
             if (!tmp.renameTo(destFile)) {
-                tmp.copyTo(destFile, overwrite = true)
+                tmp.inputStream().use { ins ->
+                    FileOutputStream(destFile).use { out -> JpegUtil.copyStream(ins, out) }
+                }
                 tmp.delete()
             }
             return total
@@ -66,14 +68,25 @@ object WorkspaceStorage {
         }
     }
 
+    private fun deleteTree(file: File) {
+        if (file.isDirectory) {
+            file.listFiles()?.forEach { deleteTree(it) }
+        }
+        file.delete()
+    }
+
+    private fun clearDirChildren(dir: File) {
+        dir.listFiles()?.forEach { deleteTree(it) }
+    }
+
     /** 清理输出目录中的旧文件，只保留当前即将写入的目标，防止持续占用空间。 */
     fun cleanOutputDir(context: Context) {
-        outputDir(context).listFiles()?.forEach { it.deleteRecursively() }
+        clearDirChildren(outputDir(context))
     }
 
     /** 清理 Google 相册下载缓存。 */
     fun cleanGoogleCache(context: Context) {
-        googleCacheDir(context).listFiles()?.forEach { it.deleteRecursively() }
+        clearDirChildren(googleCacheDir(context))
     }
 
     /** 清理旧版本残留在应用外部私有目录的冗余输出与超过 24 小时的临时缓存。 */
@@ -81,7 +94,7 @@ object WorkspaceStorage {
         val cutoff = System.currentTimeMillis() - STALE_MS
         listOf(workspaceDir(context), outputDir(context), googleCacheDir(context)).forEach { dir ->
             dir.listFiles()?.forEach { f ->
-                if (f.lastModified() < cutoff) f.deleteRecursively()
+                if (f.lastModified() < cutoff) deleteTree(f)
             }
         }
         // 清理旧版本 v2.1.0 及以前遗留在 externalFilesDir/Pictures/LivePhotoConvert 的无用副本
@@ -89,7 +102,7 @@ object WorkspaceStorage {
             val legacyDir = File(picDir, "LivePhotoConvert")
             if (legacyDir.exists()) {
                 legacyDir.listFiles()?.forEach { f ->
-                    if (f.lastModified() < cutoff) f.deleteRecursively()
+                    if (f.lastModified() < cutoff) deleteTree(f)
                 }
             }
         }
@@ -113,27 +126,30 @@ object WorkspaceStorage {
 
     fun clearAllCaches(context: Context): Long {
         val freed = calculateCacheBytes(context)
-        workspaceDir(context).listFiles()?.forEach { it.deleteRecursively() }
-        outputDir(context).listFiles()?.forEach { it.deleteRecursively() }
-        googleCacheDir(context).listFiles()?.forEach { it.deleteRecursively() }
+        clearDirChildren(workspaceDir(context))
+        clearDirChildren(outputDir(context))
+        clearDirChildren(googleCacheDir(context))
         context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)?.let { picDir ->
-            File(picDir, "LivePhotoConvert").deleteRecursively()
+            deleteTree(File(picDir, "LivePhotoConvert"))
         }
         return freed
     }
 
     fun queryDisplayName(context: Context, uri: Uri): String? {
-        runCatching {
+        try {
             context.contentResolver.query(
                 uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null
             )?.use { c ->
                 if (c.moveToFirst()) {
                     val name = c.getString(0)
-                    if (!name.isNullOrBlank()) return name
+                    if (!JpegUtil.isBlankStr(name)) return name
                 }
             }
-        }
-        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        } catch (_: Throwable) {}
+        val last = uri.lastPathSegment ?: return null
+        val slash = last.lastIndexOf("/")
+        val tail = if (slash >= 0) last.substring(slash + 1) else last
+        return if (JpegUtil.isBlankStr(tail)) null else tail
     }
 
     fun hasMediaVideoPermission(context: Context): Boolean {
@@ -149,11 +165,11 @@ object WorkspaceStorage {
      * 通过 SQL 条件精准查询同名 .MOV 视频（避免全表扫描）。
      */
     fun findPairingMovUri(context: Context, baseName: String): Uri? {
-        if (baseName.isBlank()) return null
+        if (JpegUtil.isBlankStr(baseName)) return null
         val projection = arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME)
         val selection = "${MediaStore.Video.Media.DISPLAY_NAME} IN (?, ?, ?)"
         val args = arrayOf("$baseName.MOV", "$baseName.mov", "$baseName.Mov")
-        runCatching {
+        try {
             context.contentResolver.query(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
                 projection,
@@ -163,14 +179,14 @@ object WorkspaceStorage {
             )?.use { c ->
                 if (c.moveToFirst()) {
                     val id = c.getString(0)
-                    if (!id.isNullOrBlank()) {
+                    if (!JpegUtil.isBlankStr(id)) {
                         return Uri.withAppendedPath(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
                     }
                 }
             }
-        }
+        } catch (_: Throwable) {}
         // 大小写变体兜底（部分厂商文件名大小写混合，如 .MoV）
-        runCatching {
+        try {
             context.contentResolver.query(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
                 projection,
@@ -187,7 +203,7 @@ object WorkspaceStorage {
                     }
                 }
             }
-        }
+        } catch (_: Throwable) {}
         return null
     }
 
@@ -215,7 +231,7 @@ object WorkspaceStorage {
                 context.contentResolver.update(uri, values, null, null)
                 return uri
             } catch (t: Throwable) {
-                runCatching { context.contentResolver.delete(uri, null, null) }
+                try { context.contentResolver.delete(uri, null, null) } catch (_: Throwable) {}
                 throw t
             }
         } else {

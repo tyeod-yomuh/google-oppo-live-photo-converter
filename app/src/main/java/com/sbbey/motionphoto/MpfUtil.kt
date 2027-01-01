@@ -34,8 +34,10 @@ object MpfUtil {
         val mpEntry = ByteArray(16)
         mpEntry[0] = 0x00; mpEntry[1] = 0x03; mpEntry[2] = 0x00; mpEntry[3] = 0x00
         var v = imageSize
-        for (k in 7 downTo 4) {
+        var k = 7
+        while (k >= 4) {
             mpEntry[k] = (v and 0xFF).toByte(); v = v shr 8
+            k--
         }
 
         val body = JpegUtil.concat(JpegUtil.utf8("MPF\u0000"), tiff, ifd.toByteArray(), mpEntry)

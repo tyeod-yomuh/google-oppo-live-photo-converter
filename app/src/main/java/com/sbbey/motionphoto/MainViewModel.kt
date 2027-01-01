@@ -63,7 +63,7 @@ class MainViewModel {
         if (logLines.isNotEmpty()) logLines.append('\n')
         logLines.append(line)
         if (logLines.length > 8000) {
-            val cut = logLines.indexOf('\n', logLines.length - 6000)
+            val cut = logLines.indexOf("\n", logLines.length - 6000)
             if (cut > 0) logLines.delete(0, cut + 1)
         }
     }

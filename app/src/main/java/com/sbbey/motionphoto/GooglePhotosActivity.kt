@@ -124,19 +124,19 @@ class GooglePhotosActivity : Activity() {
     private fun startPickerFlow() {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val clientId = prefs.getString(KEY_CLIENT_ID, "") ?: ""
-        if (clientId.isBlank()) {
+        if (JpegUtil.isBlankStr(clientId)) {
             showFailure("还没配置 Google 客户端 ID\n请先到「设置 → Google 相册接入」填入 OAuth Client ID")
             return
         }
-        ensureTokenThen { continuePickerFlow() }
+        ensureTokenThen(Runnable { continuePickerFlow() })
     }
 
-    private fun ensureTokenThen(after: () -> Unit) {
+    private fun ensureTokenThen(after: Runnable) {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val access = prefs.getString(KEY_ACCESS, "") ?: ""
         val expiresAt = prefs.getLong(KEY_EXPIRES_AT, 0)
         if (access.isNotEmpty() && expiresAt > System.currentTimeMillis() + 60_000) {
-            after()
+            after.run()
             return
         }
         val refresh = prefs.getString(KEY_REFRESH, "") ?: ""
@@ -152,7 +152,7 @@ class GooglePhotosActivity : Activity() {
                         .putString(KEY_REFRESH, result.refreshToken ?: refresh)
                         .putLong(KEY_EXPIRES_AT, System.currentTimeMillis() + result.expiresInSec * 1000)
                         .apply()
-                    postUi { after() }
+                    postUi(after)
                 } catch (_: Exception) {
                     postUi {
                         setStatus("登录已过期，需要重新授权")
@@ -259,9 +259,14 @@ class GooglePhotosActivity : Activity() {
     }
 
     private fun sanitize(name: String): String {
-        var n = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        if (n.isBlank()) n = "picked.jpg"
-        return n.take(80)
+        val sb = StringBuilder(name.length.coerceAtMost(80))
+        for (i in 0 until name.length.coerceAtMost(80)) {
+            val c = name[i]
+            val ok = (c in 'A'..'Z') || (c in 'a'..'z') || (c in '0'..'9') || c == '.' || c == '_' || c == '-'
+            sb.append(if (ok) c else '_')
+        }
+        val n = sb.toString()
+        return if (JpegUtil.isBlankStr(n)) "picked.jpg" else n
     }
 
     private fun setStatus(text: String) {
@@ -273,16 +278,16 @@ class GooglePhotosActivity : Activity() {
         if (::retryBtn.isInitialized) retryBtn.visibility = View.VISIBLE
     }
 
-    private fun postUi(block: () -> Unit) {
+    private fun postUi(task: Runnable) {
         runOnUiThread {
-            if (!destroyed && !isFinishing) block()
+            if (!destroyed && !isFinishing) task.run()
         }
     }
 
-    private fun runOnBackground(block: () -> Unit) {
+    private fun runOnBackground(task: Runnable) {
         executor.execute {
             try {
-                block()
+                task.run()
             } catch (e: Throwable) {
                 running = false
                 postUi { showFailure("出错：${e.message ?: e.javaClass.simpleName}") }

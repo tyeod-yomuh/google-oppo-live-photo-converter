@@ -64,10 +64,14 @@ object GooglePhotosClient {
         conn.setRequestProperty("Authorization", "Bearer $accessToken")
         val code = conn.responseCode
         if (code != 200) {
-            val err = conn.errorStream?.bufferedReader()?.readText() ?: ""
-            throw IOException("下载失败 HTTP $code：${err.take(200)}")
+            val err = readStreamUtf8(conn.errorStream)
+            throw IOException("下载失败 HTTP $code：${JpegUtil.clip(err, 200)}")
         }
-        return conn.inputStream.use { it.readBytes() }
+        return conn.inputStream.use { ins ->
+            val baos = java.io.ByteArrayOutputStream()
+            JpegUtil.copyStream(ins, baos)
+            baos.toByteArray()
+        }
     }
 
     /** 流式下载素材直接写入磁盘，避免大文件占满堆内存。 */
@@ -79,8 +83,8 @@ object GooglePhotosClient {
         conn.setRequestProperty("Authorization", "Bearer $accessToken")
         val code = conn.responseCode
         if (code != 200) {
-            val err = conn.errorStream?.bufferedReader()?.readText() ?: ""
-            throw IOException("下载失败 HTTP $code：${err.take(200)}")
+            val err = readStreamUtf8(conn.errorStream)
+            throw IOException("下载失败 HTTP $code：${JpegUtil.clip(err, 200)}")
         }
         destFile.parentFile?.mkdirs()
         return conn.inputStream.use { ins ->
@@ -94,7 +98,7 @@ object GooglePhotosClient {
     fun downloadUrl(baseUrl: String, isVideo: Boolean): String {
         val suffix = if (isVideo) "=dv" else "=d"
         return if (baseUrl.endsWith("=") || baseUrl.endsWith("?") || baseUrl.endsWith("&")) {
-            baseUrl + suffix.removePrefix("=")
+            baseUrl + suffix.substring(1)
         } else {
             baseUrl + suffix
         }
@@ -107,7 +111,7 @@ object GooglePhotosClient {
         val id = obj.optString("id")
         val pickerUri = obj.optString("pickerUri")
         if (id.isEmpty() || pickerUri.isEmpty()) {
-            throw IOException("创建会话失败：$json".take(300))
+            throw IOException(JpegUtil.clip("创建会话失败：$json", 300))
         }
         val poll = obj.optJSONObject("pollingConfig")
         return Session(
@@ -115,34 +119,40 @@ object GooglePhotosClient {
             pickerUri = pickerUri,
             pollIntervalSec = poll?.optString("pollInterval")?.let { durationToSec(it) } ?: 3,
             timeoutSec = poll?.optString("timeoutIn")?.let { durationToSec(it) } ?: 120,
-            expireTime = obj.optString("expireTime").takeIf { it.isNotBlank() },
+            expireTime = obj.optString("expireTime").let { if (JpegUtil.isBlankStr(it)) null else it },
             mediaItemsSet = obj.optBoolean("mediaItemsSet", false)
         )
     }
 
     fun parseMediaItems(json: String): List<MediaItem> {
         val obj = JSONObject(json)
-        val arr: JSONArray = obj.optJSONArray("mediaItems") ?: return emptyList()
-        val items = mutableListOf<MediaItem>()
+        val arr: JSONArray = obj.optJSONArray("mediaItems") ?: return java.util.Collections.emptyList()
+        val items = ArrayList<MediaItem>(arr.length())
         for (i in 0 until arr.length()) {
             val it = arr.optJSONObject(i) ?: continue
             val file = it.optJSONObject("mediaFile")
             val baseUrl = it.optString("baseUrl", "")
                 .ifEmpty { file?.optString("baseUrl", "") ?: "" }
             if (baseUrl.isEmpty()) continue
-            items += MediaItem(
-                id = it.optString("id"),
-                baseUrl = baseUrl,
-                mimeType = it.optString("mimeType", "").ifEmpty { file?.optString("mimeType", "") ?: "" },
-                filename = it.optString("filename", "").ifEmpty { file?.optString("filename", "") ?: "" }
+            items.add(
+                MediaItem(
+                    id = it.optString("id"),
+                    baseUrl = baseUrl,
+                    mimeType = it.optString("mimeType", "").ifEmpty { file?.optString("mimeType", "") ?: "" },
+                    filename = it.optString("filename", "").ifEmpty { file?.optString("filename", "") ?: "" }
+                )
             )
         }
         return items
     }
 
     private fun durationToSec(d: String): Long {
-        // "3.5s" → 3；"120s" → 120
-        return d.removeSuffix("s").toDoubleOrNull()?.toLong()?.coerceAtLeast(1) ?: 3
+        return try {
+            val num = if (d.endsWith("s")) d.substring(0, d.length - 1) else d
+            java.lang.Double.parseDouble(num).toLong().coerceAtLeast(1L)
+        } catch (_: Exception) {
+            3L
+        }
     }
 
     private fun request(method: String, url: String, body: String?, token: String, apiKey: String?): String {
@@ -151,16 +161,24 @@ object GooglePhotosClient {
         conn.connectTimeout = 15000
         conn.readTimeout = 15000
         conn.setRequestProperty("Authorization", "Bearer $token")
-        apiKey?.takeIf { it.isNotBlank() }?.let { conn.setRequestProperty("X-Goog-Api-Key", it) }
+        if (!JpegUtil.isBlankStr(apiKey)) conn.setRequestProperty("X-Goog-Api-Key", apiKey)
         if (body != null) {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
         }
         val code = conn.responseCode
-        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader()?.readText() ?: ""
-        if (code !in 200..299) throw IOException("Google Photos API 错误 HTTP $code：${text.take(300)}")
+        val text = readStreamUtf8(if (code in 200..299) conn.inputStream else conn.errorStream)
+        if (code !in 200..299) throw IOException("Google Photos API 错误 HTTP $code：${JpegUtil.clip(text, 300)}")
         return text
+    }
+
+    private fun readStreamUtf8(stream: java.io.InputStream?): String {
+        stream ?: return ""
+        return stream.use { ins ->
+            val baos = java.io.ByteArrayOutputStream()
+            JpegUtil.copyStream(ins, baos)
+            baos.toString("UTF-8")
+        }
     }
 }
